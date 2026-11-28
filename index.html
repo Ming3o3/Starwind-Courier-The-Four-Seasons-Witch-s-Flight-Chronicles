@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星风信使 · 四季魔女飞行录</title>
+  <link rel="stylesheet" href="./src/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="atmosphere-overlay"></div>
+  <div id="lightning-flash"></div>
+  <div id="speed-lines"></div>
+  <div id="touch-zone"></div>
+
+  <!-- Reusable Minimalist Anime SVG Symbols (No System Emojis!) -->
+  <svg width="0" height="0" style="position:absolute;visibility:hidden;" aria-hidden="true">
+    <defs>
+      <!-- Sitting Black Cat Jiji Silhouette + Crimson Collar Dot -->
+      <symbol id="icon-cat" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M8.2 4.2 L9.8 7.4 C10.9 7.1 12.1 7.1 13.2 7.4 L14.8 4.2 L15.6 8.3 C16.7 9.2 17.2 10.6 16.8 12.0 C16.5 13.0 15.8 13.7 15.1 14.2 C15.9 15.6 16.3 17.5 16.0 19.6 C18.1 19.3 19.2 17.8 19.4 15.8 C19.5 14.9 20.6 15.0 20.5 16.0 C20.2 18.8 18.4 20.8 15.4 21.0 L8.4 21.0 C7.5 18.4 7.8 15.9 8.9 14.2 C8.1 13.7 7.5 12.9 7.2 11.9 C6.8 10.5 7.3 9.2 8.4 8.3 Z"/>
+        <circle cx="11.5" cy="14.1" r="1.35" fill="#d4483b"/>
+      </symbol>
+      <!-- Astrolabe Wind Pointer -->
+      <symbol id="icon-compass-needle" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M12 3 L15.4 13.6 L12 11.7 L8.6 13.6 Z"/>
+        <path fill="currentColor" opacity="0.32" d="M12 21 L14.6 13.8 L12 15.1 L9.4 13.8 Z"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- Top-Center Theatrical Sky Header & Chapter Title Fade -->
+  <div class="center-prompts">
+    <div class="sky-ribbon">
+      <div id="env-sub-en" class="sky-ribbon-en">WINDMILL MEADOW  ·  SUMMER NOON</div>
+      <div class="sky-ribbon-main">
+        <span id="env-biome-text">牧风花海谷</span>
+        <span class="hairline-dot">✦</span>
+        <span id="env-season-text">夏 · 苍翠风</span>
+        <span class="hairline-dot">·</span>
+        <span id="env-time-text">白昼</span>
+        <span class="hairline-dot">·</span>
+        <span id="env-weather-text">晴风</span>
+      </div>
+    </div>
+
+    <!-- Shinkai-Style Chapter Transition Overlay -->
+    <div id="chapter-card" class="chapter-card">
+      <div class="chapter-line-row">
+        <span class="chapter-rule"></span>
+        <span id="chapter-en" class="chapter-en">MIRROR LAKES</span>
+        <span class="chapter-rule"></span>
+      </div>
+      <div id="chapter-title" class="chapter-title">澄 镜 花 畔 群 湖</div>
+    </div>
+
+    <div id="event-toast" class="poetic-toast">星光流光冲刺</div>
+  </div>
+
+  <!-- Main In-Game Anime HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <!-- Top-Left Flight Log -->
+      <div class="frosted-panel status-panel">
+        <div class="telemetry-grid">
+          <div class="telemetry-block">
+            <span class="telemetry-label">航程 · DISTANCE</span>
+            <div class="telemetry-val-row">
+              <span id="hud-distance" class="distance-num">0</span>
+              <span class="telemetry-unit">m</span>
+            </div>
+          </div>
+          <div class="telemetry-v-rule"></div>
+          <div class="telemetry-block">
+            <span class="telemetry-label">星笺 · LETTERS</span>
+            <div class="telemetry-val-row">
+              <span id="hud-score" class="score-num">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="guardian-magic-row">
+          <div class="shields-group" title="黑猫守护">
+            <span class="micro-tag">守护</span>
+            <svg id="shield-0" class="cat-emblem"><use href="#icon-cat"/></svg>
+            <svg id="shield-1" class="cat-emblem"><use href="#icon-cat"/></svg>
+            <svg id="shield-2" class="cat-emblem"><use href="#icon-cat"/></svg>
+          </div>
+          <div class="magic-group">
+            <span class="micro-tag">风灵力</span>
+            <div class="magic-bar-track">
+              <div id="magic-fill" class="magic-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Right Collapsible Sky & World Atelier -->
+      <div id="director-panel" class="frosted-panel director-panel">
+        <div class="director-header">
+          <span class="director-title">天象手账 <small>ATELIER</small></span>
+          <div class="director-actions">
+            <button id="btn-auto-cycle" class="atelier-pill-btn active">流转 · 开</button>
+            <button id="btn-fold-atelier" class="atelier-fold-btn" title="折叠或展开面板 (Tab)">收起</button>
+          </div>
+        </div>
+
+        <div id="director-body" class="director-body">
+          <div class="atelier-row">
+            <span class="row-label">风貌</span>
+            <div class="chip-group">
+              <button class="scene-chip active" data-biome="meadow">花海</button>
+              <button class="scene-chip" data-biome="town">古镇</button>
+              <button class="scene-chip" data-biome="lakes">群湖</button>
+              <button class="scene-chip" data-biome="forest">幽谷</button>
+              <button class="scene-chip" data-biome="canyon">峡谷</button>
+            </div>
+          </div>
+          <div class="atelier-row">
+            <span class="row-label">四季</span>
+            <div class="chip-group">
+              <button class="scene-chip" data-season="spring">春樱</button>
+              <button class="scene-chip active" data-season="summer">夏翠</button>
+              <button class="scene-chip" data-season="autumn">秋枫</button>
+              <button class="scene-chip" data-season="winter">冬雪</button>
+            </div>
+          </div>
+          <div class="atelier-row">
+            <span class="row-label">昼夜</span>
+            <div class="chip-group">
+              <button class="scene-chip" data-time="morning">朝雾</button>
+              <button class="scene-chip active" data-time="noon">白昼</button>
+              <button class="scene-chip" data-time="dusk">黄昏</button>
+              <button class="scene-chip" data-time="night">星夜</button>
+            </div>
+          </div>
+          <div class="atelier-row">
+            <span class="row-label">气象</span>
+            <div class="chip-group">
+              <button class="scene-chip active" data-weather="clear">晴风</button>
+              <button class="scene-chip" data-weather="rain">细雨虹</button>
+              <button class="scene-chip" data-weather="thunderstorm">雷云</button>
+              <button class="scene-chip" data-weather="sandstorm">黄砂</button>
+              <button class="scene-chip" data-weather="tornado">龙卷</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <!-- Bottom-Left Astrolabe Airspeed & Wind Compass -->
+      <div class="frosted-panel compass-panel">
+        <div class="wind-dial" title="侧风罗盘">
+          <svg id="wind-arrow" class="wind-needle"><use href="#icon-compass-needle"/></svg>
+        </div>
+        <div class="airspeed-block">
+          <div class="airspeed-row">
+            <span id="hud-speed" class="speed-num">64</span>
+            <span class="speed-unit">km/h</span>
+          </div>
+          <div id="hud-alt" class="alt-text">高度 6 m</div>
+        </div>
+      </div>
+
+      <!-- Bottom-Right Minimalist Flight Controls -->
+      <div class="frosted-panel controls-hint">
+        <span class="hint-item"><kbd class="keycap">W</kbd><kbd class="keycap">S</kbd> 升降掠草</span>
+        <span class="hint-item"><kbd class="keycap">A</kbd><kbd class="keycap">D</kbd> 自由横移</span>
+        <span class="hint-item"><kbd class="keycap">Space</kbd> 流光加速</span>
+        <span class="hint-sep"></span>
+        <button id="btn-mouse-mode" class="minimal-btn">鼠标领航 · 关</button>
+        <button id="btn-paint-toggle" class="minimal-btn active">水粉笔触 · 开</button>
+        <button id="btn-mute" class="minimal-btn active">配乐 · 奏</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Theatrical Anime Poster Title Overlay (Live 3D Valley Visible Behind!) -->
+  <div id="title-screen" class="poster-screen">
+    <div class="poster-veil"></div>
+    <div class="poster-vertical-poem" aria-hidden="true">風の便り ・ 果てなき空と四季の彼方へ</div>
+
+    <div class="poster-content">
+      <div class="poster-kicker">ENDLESS PAINTED SKY CHRONICLE</div>
+      <h1 class="poster-title">星 风 信 使</h1>
+      <div class="poster-subtitle">
+        <span class="subtitle-line"></span>
+        <span>四 季 魔 女 飞 行 录</span>
+        <span class="subtitle-line"></span>
+      </div>
+
+      <p class="poster-desc">
+        乘上柳木扫帚，载着黑猫，向无尽远方的云海与晴空一直飞去。<br/>
+        花海风车、红顶古镇、澄镜群湖与参天森谷随风徐徐铺展，在春樱夏云与秋暮冬雪间投递星光信笺。
+      </p>
+
+      <div class="poster-action-row">
+        <button id="btn-start" class="poster-start-btn" disabled>
+          <span id="btn-start-label">正在调配水粉与积雨云 (0%)</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Poetic Rest / Game Over Overlay -->
+  <div id="gameover-screen" class="poster-screen centered hidden">
+    <div class="frosted-modal">
+      <div class="poster-kicker">FLIGHT CHRONICLE</div>
+      <h2 class="modal-title">风 息 小 憩</h2>
+      <p class="modal-desc">黑猫抖落帽檐上的花瓣与雨珠，整理好信使皮囊，静候下一阵顺风吹起。</p>
+
+      <div class="modal-stats">
+        <div class="modal-stat-col">
+          <span class="telemetry-label">本次航程</span>
+          <span id="final-distance" class="modal-stat-num">0 m</span>
+        </div>
+        <div class="telemetry-v-rule"></div>
+        <div class="modal-stat-col">
+          <span class="telemetry-label">投递星笺</span>
+          <span id="final-score" class="modal-stat-num">0</span>
+        </div>
+        <div class="telemetry-v-rule"></div>
+        <div class="modal-stat-col">
+          <span class="telemetry-label">最远纪录</span>
+          <span id="best-distance" class="modal-stat-num">0 m</span>
+        </div>
+      </div>
+
+      <button id="btn-restart" class="poster-start-btn">再 度 乘 风 启 程</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

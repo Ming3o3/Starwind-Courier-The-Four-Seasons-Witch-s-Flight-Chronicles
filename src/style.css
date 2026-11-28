@@ -1,0 +1,852 @@
+/* ==========================================================================
+   Makoto Shinkai × Studio Ghibli Theatrical Anime UI & Mincho Typography
+   Airy frosted-sky glass, delicate 1px hairlines, literary Mincho/Songti serif,
+   and zero OS emojis for pure animated-film immersion.
+   ========================================================================== */
+
+:root {
+  --font-mincho: "Hiragino Mincho ProN", "YuMincho", "Yu Mincho", "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+  --font-latin: "Optima", "Avenir Next", "Cinzel", "Hiragino Mincho ProN", Georgia, serif;
+
+  --glass-bg: rgba(252, 250, 244, 0.56);
+  --glass-bg-hover: rgba(255, 253, 249, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.66);
+  --glass-inner-line: rgba(196, 174, 136, 0.28);
+
+  --ink-deep: #1e2736;       /* Shinkai twilight-indigo ink */
+  --ink-muted: #525d6e;
+  --ink-light: #7a8494;
+  --shinkai-azure: #2b5f9e;
+  --ghibli-vermilion: #c94a3d;
+  --starlight-gold: #cfa14b;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #7ab4e8;
+  font-family: var(--font-mincho);
+  color: var(--ink-deep);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#game-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+}
+
+/* Subtle Theatrical Film Vignette */
+#atmosphere-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(circle at 50% 50%, transparent 66%, rgba(16, 24, 42, 0.18) 100%);
+  transition: box-shadow 0.8s ease, background 0.8s ease;
+}
+
+#atmosphere-overlay.sandstorm {
+  background: radial-gradient(circle at 50% 50%, rgba(218, 168, 98, 0.10) 40%, rgba(158, 106, 46, 0.38) 100%);
+}
+
+#atmosphere-overlay.winter-frost {
+  box-shadow: inset 0 0 95px rgba(205, 236, 255, 0.36);
+}
+
+#lightning-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: rgba(240, 246, 255, 0.82);
+  opacity: 0;
+  transition: opacity 0.08s ease-out;
+}
+
+#speed-lines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0) 0deg 4.6deg,
+    rgba(255, 253, 242, 0.15) 4.8deg 5.05deg,
+    rgba(255, 255, 255, 0) 5.3deg 9.5deg
+  );
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0%, transparent 52%, black 88%);
+  mask-image: radial-gradient(circle at 50% 50%, transparent 0%, transparent 52%, black 88%);
+}
+
+#touch-zone {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: auto;
+}
+
+/* ==========================================================================
+   Shared Frosted Sky-Glass Panel (Airy & Translucent)
+   ========================================================================== */
+.frosted-panel {
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 10px 32px rgba(18, 28, 45, 0.09),
+    inset 0 0 0 0.5px var(--glass-inner-line);
+  border-radius: 10px;
+}
+
+/* ==========================================================================
+   Top-Center Shinkai Sky Ribbon & Theatrical Chapter Title
+   ========================================================================== */
+.center-prompts {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.sky-ribbon {
+  padding: 7px 34px 9px;
+  background: linear-gradient(90deg, rgba(252, 250, 245, 0.04) 0%, rgba(252, 250, 245, 0.58) 22%, rgba(252, 250, 245, 0.58) 78%, rgba(252, 250, 245, 0.04) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid rgba(255, 255, 255, 0.68);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.52);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.sky-ribbon-en {
+  font-family: var(--font-latin);
+  font-size: 0.62rem;
+  letter-spacing: 0.28em;
+  color: var(--ink-muted);
+  margin-bottom: 2px;
+  opacity: 0.85;
+}
+
+.sky-ribbon-main {
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: var(--ink-deep);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.hairline-dot {
+  color: var(--starlight-gold);
+  font-size: 0.72rem;
+}
+
+/* Theatrical Chapter Fade-in (Makoto Shinkai Scene Card) */
+.chapter-card {
+  margin-top: 14px;
+  padding: 10px 42px 12px;
+  background: radial-gradient(ellipse at 50% 50%, rgba(18, 30, 52, 0.38) 0%, rgba(18, 30, 52, 0.14) 52%, transparent 78%);
+  border-radius: 999px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1), transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chapter-card.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.chapter-line-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.chapter-rule {
+  width: 46px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 252, 244, 0.92), transparent);
+}
+
+.chapter-en {
+  font-family: var(--font-latin);
+  font-size: 0.68rem;
+  letter-spacing: 0.36em;
+  color: rgba(255, 253, 248, 0.95);
+  text-shadow: 0 1px 10px rgba(18, 28, 48, 0.55);
+}
+
+.chapter-title {
+  font-size: 1.55rem;
+  font-weight: 500;
+  letter-spacing: 0.28em;
+  color: #fffdf9;
+  text-shadow:
+    0 2px 18px rgba(16, 26, 46, 0.52),
+    0 0 1px rgba(16, 26, 46, 0.45);
+}
+
+.poetic-toast {
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  color: #fffdf9;
+  padding: 5px 22px;
+  background: linear-gradient(90deg, transparent, rgba(24, 36, 56, 0.44), transparent);
+  text-shadow: 0 1px 8px rgba(14, 20, 34, 0.65);
+  opacity: 0;
+  transform: translateY(5px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.poetic-toast.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ==========================================================================
+   HUD Main Layout
+   ========================================================================== */
+#hud {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 24px;
+  transition: opacity 0.55s ease;
+}
+
+body:has(#title-screen:not(.hidden)) #hud,
+body:has(#title-screen:not(.hidden)) .center-prompts {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+/* Top-Left Telemetry Card */
+.status-panel {
+  padding: 12px 18px;
+  min-width: 248px;
+}
+
+.telemetry-grid {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 9px;
+  margin-bottom: 9px;
+  border-bottom: 1px solid rgba(30, 39, 54, 0.10);
+}
+
+.telemetry-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.telemetry-label {
+  font-family: var(--font-latin);
+  font-size: 0.60rem;
+  letter-spacing: 0.18em;
+  color: var(--ink-muted);
+}
+
+.telemetry-val-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.distance-num {
+  font-size: 1.48rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--ink-deep);
+  font-variant-numeric: tabular-nums;
+}
+
+.telemetry-unit {
+  font-family: var(--font-latin);
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.score-num {
+  font-size: 1.24rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: var(--shinkai-azure);
+  font-variant-numeric: tabular-nums;
+}
+
+.telemetry-v-rule {
+  width: 1px;
+  height: 28px;
+  background: rgba(30, 39, 54, 0.14);
+}
+
+.guardian-magic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.shields-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.micro-tag {
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  color: var(--ink-muted);
+  margin-right: 2px;
+}
+
+.cat-emblem {
+  width: 17px;
+  height: 17px;
+  color: var(--ink-deep);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.cat-emblem.lost {
+  opacity: 0.18;
+  transform: scale(0.84);
+}
+
+.magic-group {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.magic-bar-track {
+  flex: 1;
+  height: 4px;
+  background: rgba(30, 39, 54, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.magic-bar-fill {
+  height: 100%;
+  width: 75%;
+  background: linear-gradient(90deg, #5da4e8, #7fd1b9, #e6be6a);
+  border-radius: 999px;
+  transition: width 0.18s ease-out;
+}
+
+/* ==========================================================================
+   Top-Right Collapsible Sky & World Atelier
+   ========================================================================== */
+.director-panel {
+  padding: 10px 14px;
+  pointer-events: auto;
+  width: 306px;
+  transition: width 0.28s ease, padding 0.28s ease;
+}
+
+.director-panel.folded {
+  width: auto;
+  padding: 8px 14px;
+}
+
+.director-panel.folded .director-body {
+  display: none;
+}
+
+.director-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 7px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid rgba(30, 39, 54, 0.10);
+}
+
+.director-panel.folded .director-header {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: none;
+}
+
+.director-title {
+  font-size: 0.80rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: var(--ink-deep);
+}
+
+.director-title small {
+  font-family: var(--font-latin);
+  font-size: 0.58rem;
+  letter-spacing: 0.20em;
+  color: var(--ink-muted);
+  margin-left: 4px;
+}
+
+.director-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.atelier-pill-btn,
+.atelier-fold-btn {
+  cursor: pointer;
+  font-family: var(--font-mincho);
+  font-size: 0.68rem;
+  letter-spacing: 0.10em;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(30, 39, 54, 0.18);
+  background: rgba(255, 255, 255, 0.45);
+  color: var(--ink-muted);
+  transition: all 0.18s ease;
+}
+
+.atelier-pill-btn.active {
+  background: rgba(43, 95, 158, 0.85);
+  border-color: rgba(43, 95, 158, 0.9);
+  color: #fffdf9;
+}
+
+.atelier-fold-btn:hover,
+.atelier-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--ink-deep);
+}
+
+.atelier-pill-btn.active:hover {
+  background: rgba(43, 95, 158, 0.96);
+  color: #fff;
+}
+
+.director-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.atelier-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  color: var(--ink-light);
+  min-width: 28px;
+}
+
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+}
+
+.scene-chip {
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: var(--font-mincho);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(30, 39, 54, 0.12);
+  background: rgba(255, 255, 255, 0.42);
+  color: var(--ink-muted);
+  transition: all 0.16s ease;
+}
+
+.scene-chip:hover {
+  background: var(--glass-bg-hover);
+  color: var(--ink-deep);
+  border-color: rgba(30, 39, 54, 0.28);
+}
+
+.scene-chip.active {
+  background: var(--ink-deep);
+  color: #fffdf9;
+  border-color: var(--ink-deep);
+  box-shadow: 0 2px 8px rgba(30, 39, 54, 0.18);
+}
+
+/* ==========================================================================
+   Bottom HUD: Astrolabe Wind Dial & Minimalist Controls
+   ========================================================================== */
+.hud-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.compass-panel {
+  padding: 9px 16px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.wind-dial {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(30, 39, 54, 0.24);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.35);
+  background: rgba(255, 253, 248, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wind-needle {
+  width: 20px;
+  height: 20px;
+  color: var(--shinkai-azure);
+  transition: transform 0.2s ease;
+}
+
+.airspeed-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.airspeed-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.speed-num {
+  font-size: 1.18rem;
+  font-weight: 500;
+  color: var(--ink-deep);
+  font-variant-numeric: tabular-nums;
+}
+
+.speed-unit {
+  font-family: var(--font-latin);
+  font-size: 0.70rem;
+  color: var(--ink-muted);
+}
+
+.alt-text {
+  font-size: 0.72rem;
+  letter-spacing: 0.10em;
+  color: var(--ink-muted);
+}
+
+.controls-hint {
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.hint-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.keycap {
+  font-family: var(--font-latin);
+  font-size: 0.68rem;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(30, 39, 54, 0.20);
+  color: var(--ink-deep);
+}
+
+.hint-sep {
+  width: 1px;
+  height: 15px;
+  background: rgba(30, 39, 54, 0.16);
+}
+
+.minimal-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: var(--font-mincho);
+  font-size: 0.74rem;
+  letter-spacing: 0.10em;
+  padding: 3px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(30, 39, 54, 0.15);
+  background: rgba(255, 255, 255, 0.42);
+  color: var(--ink-muted);
+  transition: all 0.18s ease;
+}
+
+.minimal-btn:hover {
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--ink-deep);
+}
+
+.minimal-btn.active {
+  border-color: rgba(43, 95, 158, 0.45);
+  color: var(--shinkai-azure);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+/* ==========================================================================
+   Theatrical Anime Film Poster Title Screen & Rest Modal
+   ========================================================================== */
+.poster-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  padding: 0 7vw;
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.poster-screen.centered {
+  justify-content: center;
+  background: radial-gradient(circle at 50% 45%, rgba(20, 30, 48, 0.24), rgba(14, 22, 38, 0.52));
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.poster-screen.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Soft cinema gradient on the left so the live 3D valley shines unobstructed on the right! */
+.poster-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    rgba(14, 24, 42, 0.62) 0%,
+    rgba(18, 30, 52, 0.34) 42%,
+    rgba(18, 30, 52, 0.04) 76%,
+    transparent 100%
+  );
+}
+
+/* Japanese Anime Poster Vertical Side Typography */
+.poster-vertical-poem {
+  position: absolute;
+  right: 4.5vw;
+  top: 50%;
+  transform: translateY(-50%);
+  writing-mode: vertical-rl;
+  font-size: 0.88rem;
+  letter-spacing: 0.42em;
+  color: rgba(255, 253, 248, 0.88);
+  text-shadow: 0 2px 14px rgba(14, 24, 42, 0.48);
+  pointer-events: none;
+}
+
+.poster-content {
+  position: relative;
+  z-index: 2;
+  max-width: 500px;
+  color: #fffdf9;
+}
+
+.poster-kicker {
+  font-family: var(--font-latin);
+  font-size: 0.72rem;
+  letter-spacing: 0.38em;
+  color: rgba(255, 248, 232, 0.84);
+  margin-bottom: 14px;
+  text-shadow: 0 1px 8px rgba(12, 20, 36, 0.45);
+}
+
+.poster-title {
+  font-size: 3.35rem;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  line-height: 1.18;
+  color: #ffffff;
+  text-shadow: 0 4px 26px rgba(12, 22, 42, 0.46);
+  margin-bottom: 12px;
+}
+
+.poster-subtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 1.02rem;
+  font-weight: 400;
+  letter-spacing: 0.34em;
+  color: rgba(255, 250, 240, 0.94);
+  margin-bottom: 24px;
+  text-shadow: 0 2px 12px rgba(12, 22, 42, 0.45);
+}
+
+.subtitle-line {
+  width: 34px;
+  height: 1px;
+  background: rgba(255, 248, 230, 0.68);
+}
+
+.poster-desc {
+  font-size: 0.92rem;
+  line-height: 2.0;
+  letter-spacing: 0.08em;
+  color: rgba(255, 252, 246, 0.90);
+  text-shadow: 0 2px 12px rgba(12, 22, 42, 0.55);
+  margin-bottom: 32px;
+}
+
+.poster-start-btn {
+  cursor: pointer;
+  font-family: var(--font-mincho);
+  font-size: 0.96rem;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  color: #fffdf9;
+  padding: 13px 38px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 252, 240, 0.72);
+  background: linear-gradient(135deg, rgba(43, 95, 158, 0.78), rgba(28, 62, 112, 0.84));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 10px 30px rgba(12, 24, 48, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: all 0.24s ease;
+}
+
+.poster-start-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: linear-gradient(135deg, rgba(54, 112, 182, 0.88), rgba(34, 76, 134, 0.92));
+  border-color: #ffffff;
+  box-shadow: 0 14px 36px rgba(12, 24, 48, 0.42);
+}
+
+.poster-start-btn:disabled {
+  opacity: 0.76;
+  cursor: wait;
+}
+
+/* Game Over Frosted Modal */
+.frosted-modal {
+  max-width: 500px;
+  width: 92%;
+  padding: 38px 42px;
+  text-align: center;
+  background: rgba(252, 250, 245, 0.82);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(14, 22, 38, 0.28);
+  color: var(--ink-deep);
+}
+
+.frosted-modal .poster-kicker {
+  color: var(--ink-muted);
+  text-shadow: none;
+}
+
+.modal-title {
+  font-size: 2.0rem;
+  font-weight: 400;
+  letter-spacing: 0.28em;
+  color: var(--ink-deep);
+  margin-bottom: 12px;
+}
+
+.modal-desc {
+  font-size: 0.88rem;
+  line-height: 1.85;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+  margin-bottom: 26px;
+}
+
+.modal-stats {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 16px 10px;
+  margin-bottom: 28px;
+  border-top: 1px solid rgba(30, 39, 54, 0.12);
+  border-bottom: 1px solid rgba(30, 39, 54, 0.12);
+}
+
+.modal-stat-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.modal-stat-num {
+  font-size: 1.32rem;
+  font-weight: 500;
+  color: var(--shinkai-azure);
+}
+
+@media (max-width: 860px) {
+  .director-panel,
+  .poster-vertical-poem {
+    display: none;
+  }
+  .poster-title {
+    font-size: 2.3rem;
+  }
+  .controls-hint {
+    font-size: 0.68rem;
+    gap: 8px;
+  }
+}
