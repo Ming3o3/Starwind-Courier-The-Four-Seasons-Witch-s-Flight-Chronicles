@@ -1875,6 +1875,7 @@ export class InfinitePaintedWorld {
       const lakeMat = this.makeLakeMat(L.cx, L.cz, L.rx, L.rz, L.ax, L.az, L.phase);
       const lakeMesh = new THREE.Mesh(planeGeo, lakeMat);
       lakeMesh.position.set(L.cx, L.waterY, L.cz);
+      lakeMesh.frustumCulled = false;
       lakeMesh.renderOrder = 5;
       group.add(lakeMesh);
       localGeosToDispose.push(planeGeo);
@@ -2180,8 +2181,8 @@ export class InfinitePaintedWorld {
   setUpcomingBiome(biomeId) {
     if (!BIOMES_META[biomeId]) return;
     const curSegIdx = Math.floor(this.routeS / SEG_LEN);
-    // Pick the earliest region boundary that starts at least 9 segments (~324m) ahead in the mist
-    const nextRegion = Math.max(1, Math.ceil((curSegIdx + 9) / REGION_SEGS));
+    // Pick the earliest region boundary whose cross-fade starts at least 9 segments (~324m) ahead in the mist
+    const nextRegion = Math.max(1, Math.ceil((curSegIdx + 12) / REGION_SEGS));
     this.regionBiomes.set(nextRegion, biomeId);
     // Clear subsequent auto-picked regions so they chain naturally after `biomeId`
     for (let r = nextRegion + 1; r < nextRegion + 8; r++) this.regionBiomes.delete(r);
@@ -2193,7 +2194,11 @@ export class InfinitePaintedWorld {
       if (seg.idx >= fadeStartSeg) {
         const newB = this._getRegionBiome(seg.regionIdx);
         seg.biome = newB;
-        seg.lake = null;
+        if (seg.lake) {
+          const li = this.lakes.indexOf(seg.lake);
+          if (li !== -1) this.lakes.splice(li, 1);
+          seg.lake = null;
+        }
         if (newB === 'lakes' && (seg.inRegion === 4 || seg.inRegion === 9)) {
           const cx = (seg.ax + seg.bx) * 0.5;
           const cz = (seg.az + seg.bz) * 0.5;
@@ -2515,7 +2520,7 @@ export class InfinitePaintedWorld {
     while (this.nextSegIndex < curSegIdx + 36) {
       this._appendNextSegment();
     }
-    while (this.segments.length > 48 && this.segments[0].idx < curSegIdx - 6) {
+    while (this.segments.length > 52 && this.segments[0].idx < curSegIdx - 9) {
       const old = this.segments.shift();
       this._disposeChunk(old.idx);
       this._unregisterSegFromGrid(old);
@@ -2528,18 +2533,19 @@ export class InfinitePaintedWorld {
     this._streamToroidalWindow(routeFrame.point.x, routeFrame.point.z);
     this._refreshFarHorizonWoods(routeFrame.point.x, routeFrame.point.z);
 
-    // 3. Spawn 3D biome chunks up to 12 segments (~432m) ahead & dispose chunks > 3 segments behind!
+    // 3. Spawn 3D biome chunks up to 12 segments (~432m) ahead & dispose chunks > 6 segments (~216m) behind!
     for (const seg of this.segments) {
-      if (seg.idx >= curSegIdx - 2 && seg.idx <= curSegIdx + 12) {
+      if (seg.idx >= curSegIdx - 5 && seg.idx <= curSegIdx + 12) {
         this._spawnChunkForSegment(seg);
-      } else if (seg.idx < curSegIdx - 3 && this.chunks.has(seg.idx)) {
+      } else if (seg.idx < curSegIdx - 6 && this.chunks.has(seg.idx)) {
         this._disposeChunk(seg.idx);
       }
     }
 
-    // Cull chunks already completely behind the 3rd-person chase camera (-5.3m) so their frustumCulled=false InstancedMeshes skip GPU work!
+    // Cull chunks completely behind the 3rd-person chase camera; lake segments extend up to ~90m past seg.s1!
     for (const ch of this.chunks.values()) {
-      ch.group.visible = ch.seg.s1 >= this.routeS - 14.0;
+      const tailMargin = ch.seg.lake ? 130.0 : 24.0;
+      ch.group.visible = ch.seg.s1 >= this.routeS - tailMargin;
     }
 
     // 4. Animate active chunks (spinning windmills & rotating starlight envelopes) & collect active nearby lists!

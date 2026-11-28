@@ -181,7 +181,7 @@ async function bootPaintedValleyWitchGame() {
 
   if (startBtn) {
     startBtn.disabled = false;
-    if (startLabel) startLabel.textContent = '乘 风 启 程   ✦   START FLIGHT';
+    if (startLabel) startLabel.textContent = '乘 风 启 程';
     else startBtn.textContent = '乘 风 启 程';
   }
 
@@ -213,34 +213,18 @@ async function bootPaintedValleyWitchGame() {
     { season: 'winter', time: 'night',   weather: 'clear' },
   ];
 
-  let toastTimeout = null;
-  const showToast = (msg) => {
-    const el = $('event-toast');
-    if (!el) return;
-    el.textContent = msg;
-    el.classList.add('visible');
-    clearTimeout(toastTimeout);
-    toastTimeout = setTimeout(() => el.classList.remove('visible'), 2200);
-  };
+  // 取消所有屏幕中央提示弹窗，保持纯净电影画面
+  const showToast = () => {};
 
   let chapterTimeout = null;
   const showChapterCard = (biomeId) => {
     const bm = BIOMES_META[biomeId];
     const card = $('chapter-card');
     if (!bm || !card) return;
-    $('chapter-en').textContent = bm.en;
     $('chapter-title').textContent = spaceCharacters(bm.label);
     card.classList.add('visible');
     clearTimeout(chapterTimeout);
-    chapterTimeout = setTimeout(() => card.classList.remove('visible'), 3000);
-  };
-
-  const updateSkyRibbonSubtitle = () => {
-    const bm = BIOMES_META[curBiome] || BIOMES_META.meadow;
-    const sm = SEASONS_META[curSeason];
-    const tm = TIMES_META[curTime];
-    const sub = $('env-sub-en');
-    if (sub) sub.textContent = `${bm.en}  ·  ${sm.en} ${tm.en}`;
+    chapterTimeout = setTimeout(() => card.classList.remove('visible'), 2800);
   };
 
   const syncBiomeUI = (biomeId, announce = false) => {
@@ -248,7 +232,6 @@ async function bootPaintedValleyWitchGame() {
     const bm = BIOMES_META[biomeId] || BIOMES_META.meadow;
     $('env-biome-text').textContent = bm.label;
     document.querySelectorAll('[data-biome]').forEach((el) => el.classList.toggle('active', el.dataset.biome === biomeId));
-    updateSkyRibbonSubtitle();
     if (announce) showChapterCard(biomeId);
   };
 
@@ -270,7 +253,6 @@ async function bootPaintedValleyWitchGame() {
     $('env-season-text').textContent = sm.label;
     $('env-time-text').textContent = tm.label;
     $('env-weather-text').textContent = wm.label;
-    updateSkyRibbonSubtitle();
 
     document.querySelectorAll('[data-season]').forEach((el) => el.classList.toggle('active', el.dataset.season === s));
     document.querySelectorAll('[data-time]').forEach((el) => el.classList.toggle('active', el.dataset.time === t));
@@ -290,6 +272,7 @@ async function bootPaintedValleyWitchGame() {
   let pointerActive = false, pointerSteerX = 0, pointerSteerY = 0;
   let startPX = 0, startPY = 0;
   let atelierFolded = false;
+  let controlsFolded = false;
 
   const toggleAtelier = () => {
     atelierFolded = !atelierFolded;
@@ -298,6 +281,14 @@ async function bootPaintedValleyWitchGame() {
     if (btn) btn.textContent = atelierFolded ? '展开' : '收起';
   };
   $('btn-fold-atelier')?.addEventListener('click', toggleAtelier);
+
+  const toggleControlsBar = () => {
+    controlsFolded = !controlsFolded;
+    $('controls-panel')?.classList.toggle('folded', controlsFolded);
+    const btn = $('btn-fold-controls');
+    if (btn) btn.textContent = controlsFolded ? '操作 · 展开' : '收起';
+  };
+  $('btn-fold-controls')?.addEventListener('click', toggleControlsBar);
 
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
@@ -439,7 +430,8 @@ async function bootPaintedValleyWitchGame() {
     score = 0;
     field.reset();
     routeWorld.reset('meadow');
-    syncBiomeUI('meadow', true);
+    syncBiomeUI('meadow', false);
+    $('chapter-card')?.classList.remove('visible');
 
     const fr0 = routeWorld.getFrameAtS(0);
     const p0 = new THREE.Vector3(fr0.point.x, field.heightAt(fr0.point.x, fr0.point.z) + 2.6, fr0.point.z);
@@ -462,9 +454,9 @@ async function bootPaintedValleyWitchGame() {
       bestDistance = dInt;
       localStorage.setItem('pv_witch_best_dist', String(bestDistance));
     }
-    $('final-distance').textContent = `${dInt.toLocaleString()} m`;
+    $('final-distance').textContent = `${dInt.toLocaleString()} 米`;
     $('final-score').textContent = `${score.toLocaleString()}`;
-    $('best-distance').textContent = `${bestDistance.toLocaleString()} m`;
+    $('best-distance').textContent = `${bestDistance.toLocaleString()} 米`;
     $('gameover-screen').classList.remove('hidden');
   };
 
@@ -669,7 +661,7 @@ async function bootPaintedValleyWitchGame() {
       $('speed-lines').style.opacity = (witch.boostTimer > 0 || witch.overloadTimer > 0) ? '0.75' : '0';
       $('wind-arrow').style.transform = `rotate(${THREE.MathUtils.clamp(rwStep.crosswind * 4.5, -75, 75)}deg)`;
       $('hud-speed').textContent = `${Math.round(witch.currentSpeed * 3.1)}`;
-      $('hud-alt').textContent = `高度 ${(witch.localY * 2.2).toFixed(0)} m`;
+      $('hud-alt').textContent = `高度 ${(witch.localY * 2.2).toFixed(0)} 米`;
 
       audio.update(dt, witch.currentSpeed * 1.4, Math.abs(witch.roll), curWeather, curTime === 'dusk' ? 'morning' : curTime);
     } else {
