@@ -75,6 +75,7 @@ export function createField({
   recover = 70,
   regrow = 0,
   flowers = true,
+  clippings: enableClippings = true,
   baked = null,
 } = {}) {
   const extentMin = [centre[0] - extent / 2, centre[1] - extent / 2];
@@ -174,8 +175,8 @@ export function createField({
   blades.init();
   group.add(ground.mesh, blades.group);
   const random = mulberry(seed * 31 + 9);
-  const clippings = createClippings(shared, state, groundAt, random);
-  group.add(clippings.mesh);
+  const clippings = enableClippings ? createClippings(shared, state, groundAt, random) : null;
+  if (clippings) group.add(clippings.mesh);
   const flowerBed = flowers ? createFlowers(shared, { height, seed }, groundAt) : null;
   if (flowerBed) group.add(flowerBed.group);
 
@@ -210,7 +211,7 @@ export function createField({
      */
     cutLine(ax, az, bx, bz, width, h0, h1, vx = 0, vz = 0, lay = null) {
       const n = state.cutLine(ax, az, bx, bz, width, h0, h1);
-      if (n) clippings.take(vx, vz, lay);
+      if (n && clippings) clippings.take(vx, vz, lay);
       else state.cutEvents.length = 0;
       return n;
     },
@@ -249,7 +250,7 @@ export function createField({
     setDensity: (d) => blades.setDensity(d),
     reset() {
       state.reset();
-      clippings.clear();
+      if (clippings) clippings.clear();
     },
     update(dt, camera) {
       shared.uTime.value += dt;
@@ -264,7 +265,7 @@ export function createField({
       ground.follow(x, z);
       if (flowerBed) flowerBed.follow(x, z);
       state.update(dt, field.renderer);
-      clippings.update(dt);
+      if (clippings) clippings.update(dt);
       const flick = 1 + 0.1 * Math.sin(t * 9.1) + 0.07 * Math.sin(t * 23.3 + 1) + 0.05 * Math.sin(t * 41.7 + 2);
       shared.uFireColor.value.setRGB(3.2 * flick, 1.15 * flick, 0.28 * flick);
     },

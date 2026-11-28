@@ -1384,6 +1384,7 @@ export class InfinitePaintedWorld {
     const cx1 = Math.floor(maxX / GRID_CELL);
     const cz0 = Math.floor(minZ / GRID_CELL);
     const cz1 = Math.floor(maxZ / GRID_CELL);
+    seg._gridBounds = [cx0, cx1, cz0, cz1];
     for (let cz = cz0; cz <= cz1; cz++) {
       for (let cx = cx0; cx <= cx1; cx++) {
         const key = `${cx},${cz}`;
@@ -1391,6 +1392,25 @@ export class InfinitePaintedWorld {
         if (!list) { list = []; this.spatialCells.set(key, list); }
         if (!list.includes(seg)) list.push(seg);
       }
+    }
+  }
+
+  _unregisterSegFromGrid(seg) {
+    if (!seg._gridBounds) return;
+    const [cx0, cx1, cz0, cz1] = seg._gridBounds;
+    for (let cz = cz0; cz <= cz1; cz++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const key = `${cx},${cz}`;
+        const list = this.spatialCells.get(key);
+        if (!list) continue;
+        const idx = list.indexOf(seg);
+        if (idx !== -1) list.splice(idx, 1);
+        if (list.length === 0) this.spatialCells.delete(key);
+      }
+    }
+    if (seg.lake) {
+      const li = this.lakes.indexOf(seg.lake);
+      if (li !== -1) this.lakes.splice(li, 1);
     }
   }
 
@@ -1693,8 +1713,8 @@ export class InfinitePaintedWorld {
     const targetZ = Math.floor(cz);
     const dx = targetX - this.winCenterX;
     const dz = targetZ - this.winCenterZ;
-    // Update in crisp 6m steps so GPU texture uploads only happen ~3 times/sec!
-    if (Math.abs(dx) < 6 && Math.abs(dz) < 6 && this.refreshQueue.length === 0) return;
+    // Stream in 16m steps (within the 512m - 495m = 17m far-blend margin) to cut 8MB GPU texture uploads by 63%!
+    if (Math.abs(dx) < 16 && Math.abs(dz) < 16 && this.refreshQueue.length === 0) return;
 
     const half = this.RES >> 1;
     let dirty = false;
@@ -1752,8 +1772,9 @@ export class InfinitePaintedWorld {
     }
 
     if (dirty) {
-      // Re-stamp tree shadows from active chunks so scrolled edges keep crisp canopy shadows
-      this.castAllShadows(this.sky.sunDir);
+      // Existing tree shadows use world-fixed toroidal indices (ix & 1023, iz & 1023) so they never shift;
+      // wrapped outer strips were zeroed above and newly spawned chunks stamp their own shadows!
+      this.tShade.needsUpdate = true;
       this.field.tHeight.needsUpdate = true;
       this.field.tMap.needsUpdate = true;
       this.tSlope.needsUpdate = true;
@@ -1842,6 +1863,8 @@ export class InfinitePaintedWorld {
 
     // ---- Smoothly Cross-Faded Multi-Biome 3D Scenery & Obstacles ----
     const bw = this.getBiomeWeightsAtS(midS);
+    const localGeosToDispose = [];
+    const localMatsToDispose = [];
 
     // Any mirror lake carved on this segment is always spawned cleanly
     if (seg.lake) {
@@ -1849,10 +1872,13 @@ export class InfinitePaintedWorld {
       const reach = Math.max(L.rx, L.rz) * 1.45;
       const planeGeo = new THREE.PlaneGeometry(reach * 2, reach * 2, 1, 1);
       planeGeo.rotateX(-Math.PI / 2);
-      const lakeMesh = new THREE.Mesh(planeGeo, this.makeLakeMat(L.cx, L.cz, L.rx, L.rz, L.ax, L.az, L.phase));
+      const lakeMat = this.makeLakeMat(L.cx, L.cz, L.rx, L.rz, L.ax, L.az, L.phase);
+      const lakeMesh = new THREE.Mesh(planeGeo, lakeMat);
       lakeMesh.position.set(L.cx, L.waterY, L.cz);
       lakeMesh.renderOrder = 5;
       group.add(lakeMesh);
+      localGeosToDispose.push(planeGeo);
+      localMatsToDispose.push(lakeMat);
     }
 
     // 1. Meadow Scenery (scales smoothly with bw.meadow)
@@ -2076,7 +2102,6 @@ export class InfinitePaintedWorld {
       if (!arr) { arr = []; byShape.set(bld.shape, arr); }
       arr.push(bld);
     }
-    const localGeosToDispose = [];
     for (const [shapeName, mine] of byShape.entries()) {
       const baseGeo = this.houseGeos[shapeName];
       if (!baseGeo) continue;
@@ -2108,6 +2133,7 @@ export class InfinitePaintedWorld {
       obstacles,
       turnGates,
       localGeosToDispose,
+      localMatsToDispose,
     });
   }
 
@@ -2142,6 +2168,7 @@ export class InfinitePaintedWorld {
     if (!ch) return;
     this.group.remove(ch.group);
     for (const g of ch.localGeosToDispose) g.dispose();
+    if (ch.localMatsToDispose) for (const m of ch.localMatsToDispose) m.dispose();
     for (const w of ch.windmills) for (const g of w.geos) g.dispose();
     this.chunks.delete(idx);
   }
@@ -2491,6 +2518,8 @@ export class InfinitePaintedWorld {
     while (this.segments.length > 48 && this.segments[0].idx < curSegIdx - 6) {
       const old = this.segments.shift();
       this._disposeChunk(old.idx);
+      this._unregisterSegFromGrid(old);
+      if (old.regionIdx > 2) this.regionBiomes.delete(old.regionIdx - 3);
     }
 
     const routeFrame = this.getFrameAtS(this.routeS);
@@ -2499,18 +2528,23 @@ export class InfinitePaintedWorld {
     this._streamToroidalWindow(routeFrame.point.x, routeFrame.point.z);
     this._refreshFarHorizonWoods(routeFrame.point.x, routeFrame.point.z);
 
-    // 3. Spawn 3D biome chunks up to 13 segments (~468m) ahead & dispose chunks > 4 segments behind!
+    // 3. Spawn 3D biome chunks up to 12 segments (~432m) ahead & dispose chunks > 3 segments behind!
     for (const seg of this.segments) {
-      if (seg.idx >= curSegIdx - 3 && seg.idx <= curSegIdx + 13) {
+      if (seg.idx >= curSegIdx - 2 && seg.idx <= curSegIdx + 12) {
         this._spawnChunkForSegment(seg);
-      } else if (seg.idx < curSegIdx - 4 && this.chunks.has(seg.idx)) {
+      } else if (seg.idx < curSegIdx - 3 && this.chunks.has(seg.idx)) {
         this._disposeChunk(seg.idx);
       }
     }
 
+    // Cull chunks already completely behind the 3rd-person chase camera (-5.3m) so their frustumCulled=false InstancedMeshes skip GPU work!
+    for (const ch of this.chunks.values()) {
+      ch.group.visible = ch.seg.s1 >= this.routeS - 14.0;
+    }
+
     // 4. Animate active chunks (spinning windmills & rotating starlight envelopes) & collect active nearby lists!
-    const spinQuat = new THREE.Quaternion();
-    const zAxis = new V3(0, 0, 1);
+    const spinQuat = this._spinQuat || (this._spinQuat = new THREE.Quaternion());
+    const zAxis = this._zAxis || (this._zAxis = new V3(0, 0, 1));
     const activeCollectibles = [];
     const activeObstacles = [];
     const activeGates = [];
@@ -2609,6 +2643,8 @@ export class InfinitePaintedWorld {
           this.scene.remove(st.group);
           st.boltGeo?.dispose();
           st.warnGeo?.dispose();
+          st.boltMesh?.material?.dispose();
+          st.warnRing?.material?.dispose();
           this.activeStrikes.splice(i, 1);
         }
       }

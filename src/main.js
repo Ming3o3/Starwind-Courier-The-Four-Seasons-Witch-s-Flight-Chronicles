@@ -118,6 +118,7 @@ async function bootPaintedValleyWitchGame() {
     density: 0.86,
     height: 0.5,
     seed: 3,
+    clippings: false,
   });
   scene.add(field.group);
   field.uniforms.tStrokes.value = createStrokes(renderer);
@@ -153,6 +154,9 @@ async function bootPaintedValleyWitchGame() {
 
   const camPos = new THREE.Vector3();
   const camLookAt = new THREE.Vector3();
+  const _camWantPos = new THREE.Vector3();
+  const _camWantLook = new THREE.Vector3();
+  const _camBankUp = new THREE.Vector3();
   let camShake = 0;
   let strikeFlashTimer = 0;
   const strikeFlashPos = new THREE.Vector3();
@@ -496,18 +500,18 @@ async function bootPaintedValleyWitchGame() {
       camera.updateProjectionMatrix();
     }
 
-    const wantPos = wPos.clone()
+    const wantPos = _camWantPos.copy(wPos)
       .addScaledVector(rFrame.tangent, isBoost ? -4.7 : -5.3)
-      .add(new THREE.Vector3(0, 1.32 - witch.pitch * 0.65, 0))
       .addScaledVector(rFrame.right, -witch.vx * 0.04);
+    wantPos.y += 1.32 - witch.pitch * 0.65;
 
     const camGround = routeWorld.surfaceHeightAt(wantPos.x, wantPos.z) + 0.65;
     if (wantPos.y < camGround) wantPos.y = camGround;
 
-    const wantLook = wPos.clone()
+    const wantLook = _camWantLook.copy(wPos)
       .addScaledVector(rFrame.tangent, 22.0)
-      .add(new THREE.Vector3(0, 0.52 + witch.pitch * 2.4, 0))
       .addScaledVector(rFrame.right, witch.vx * 0.08);
+    wantLook.y += 0.52 + witch.pitch * 2.4;
 
     const k = 1.0 - Math.exp(-9.0 * dt);
     camPos.lerp(wantPos, k);
@@ -520,7 +524,7 @@ async function bootPaintedValleyWitchGame() {
       camShake *= Math.exp(-7.0 * dt);
     }
 
-    const bankUp = new THREE.Vector3(0, 1, 0).applyAxisAngle(rFrame.tangent, witch.roll * 0.22);
+    const bankUp = _camBankUp.set(0, 1, 0).applyAxisAngle(rFrame.tangent, witch.roll * 0.22);
     camera.up.lerp(bankUp, k);
     camera.lookAt(camLookAt);
   };
@@ -604,7 +608,8 @@ async function bootPaintedValleyWitchGame() {
       }
 
       if (rwStep.envModifiers.lanternIntensity > 0.1) {
-        frame.torch.position.copy(wRes.lanternWorld).add(new THREE.Vector3(0, -0.05, 0));
+        frame.torch.position.copy(wRes.lanternWorld);
+        frame.torch.position.y -= 0.05;
         frame.torch.size = 0.28;
       } else {
         frame.torch.size = 0;

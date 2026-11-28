@@ -152,8 +152,13 @@ export class PaintedWitchController {
     this.lanternAngleX = 0;
     this.lanternVelX = 0;
 
+    this._tmpBasis = new THREE.Matrix4();
+    this._tmpVecA = new THREE.Vector3();
+    this._tmpVecB = new THREE.Vector3();
+    this._tmpWorldPos = new THREE.Vector3();
+    this._tmpLantern = new THREE.Vector3();
+
     this._buildWitchAndCloak();
-    this._buildWindRibbons();
   }
 
   _paintMat(part, { inside = 0, emissive = 0 } = {}) {
@@ -382,158 +387,14 @@ export class PaintedWitchController {
     this.scene.add(this.cloakMesh);
   }
 
-  _buildWindRibbons() {
-    // 1. Calligraphic Spiraling Anime Wind-Wisps (3 slender corkscrewing wind threads with broken brush-stroke dashes!)
-    this.trailCount = 34;
-    this.trails = [];
-
-    const trailVert = /* glsl */ `
-      out vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `;
-    const trailFrag = /* glsl */ `
-      precision highp float;
-      layout(location = 0) out vec4 outC;
-      uniform vec3 uColor;
-      uniform float uOpacity;
-      uniform float uTime;
-      uniform float uPhase;
-      in vec2 vUv;
-      void main() {
-        // Tapered calligraphy brush tip at both head & tail + flowing anime wind-stroke segments!
-        float env = smoothstep(0.0, 0.14, vUv.x) * pow(max(0.0, 1.0 - vUv.x), 1.65);
-        float cross = sin(vUv.y * 3.14159);
-        float stroke = smoothstep(0.18, 0.58, 0.5 + 0.5 * sin(vUv.x * 13.0 - uTime * 15.0 + uPhase));
-        float a = env * cross * cross * stroke * uOpacity;
-        if (a < 0.008) discard;
-        outC = vec4(uColor, a);
-      }
-    `;
-
-    for (let t = 0; t < 3; t++) {
-      const positions = new Float32Array(this.trailCount * 2 * 3);
-      const uvs = new Float32Array(this.trailCount * 2 * 2);
-      const indices = [];
-      for (let i = 0; i < this.trailCount; i++) {
-        const u = i / (this.trailCount - 1);
-        uvs[i * 4] = u; uvs[i * 4 + 1] = 0;
-        uvs[i * 4 + 2] = u; uvs[i * 4 + 3] = 1;
-        if (i < this.trailCount - 1) {
-          const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-          indices.push(a, b, c, b, d, c);
-        }
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-      geo.setIndex(indices);
-      const mat = new THREE.ShaderMaterial({
-        glslVersion: THREE.GLSL3,
-        uniforms: {
-          uColor: { value: new THREE.Color(1.05, 1.06, 1.02) },
-          uOpacity: { value: 0.22 },
-          uTime: { value: 0 },
-          uPhase: { value: t * 2.094 },
-        },
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        vertexShader: trailVert,
-        fragmentShader: trailFrag,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.frustumCulled = false;
-      mesh.renderOrder = 6;
-      this.scene.add(mesh);
-      const history = Array.from({ length: this.trailCount }, () => new THREE.Vector3());
-      this.trails.push({ mesh, geo, mat, phase: t * 2.094, history });
-    }
-
-    // 2. Twinkling Starlight & Wind-Firefly Motes drifting from the Broom Bristles!
-    this.moteCount = 64;
-    this.motes = Array.from({ length: this.moteCount }, (_, i) => ({
-      pos: new THREE.Vector3(0, -999, 0),
-      vel: new THREE.Vector3(),
-      age: (i / this.moteCount) * 0.75,
-      life: 0.55 + (i % 5) * 0.1,
-      size: 0.055 + (i % 4) * 0.022,
-      tint: i % 3 === 0 ? 1.0 : 0.0, // 1 = warm gold starlight, 0 = soft sky-ivory wind mote
-      phase: i * 1.37,
-    }));
-    this.moteData = new Float32Array(this.moteCount * 4); // x, y, z, size
-    this.moteMeta = new Float32Array(this.moteCount * 2); // alpha, tint
-
-    const mGeo = new THREE.InstancedBufferGeometry();
-    mGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-    mGeo.setIndex([0, 1, 2, 0, 2, 3]);
-    this.motePosAttr = new THREE.InstancedBufferAttribute(this.moteData, 4).setUsage(THREE.DynamicDrawUsage);
-    this.moteMetaAttr = new THREE.InstancedBufferAttribute(this.moteMeta, 2).setUsage(THREE.DynamicDrawUsage);
-    mGeo.setAttribute('aMote', this.motePosAttr);
-    mGeo.setAttribute('aMeta', this.moteMetaAttr);
-    mGeo.instanceCount = this.moteCount;
-
-    const moteVert = /* glsl */ `
-      in vec4 aMote;
-      in vec2 aMeta;
-      out vec2 vQ;
-      out vec2 vMeta;
-      void main() {
-        if (aMeta.x <= 0.01) {
-          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-          return;
-        }
-        vec3 cr = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-        vec3 cu = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-        vec3 world = aMote.xyz + (cr * position.x + cu * position.y) * aMote.w;
-        vQ = position.xy;
-        vMeta = aMeta;
-        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-      }
-    `;
-    const moteFrag = /* glsl */ `
-      precision highp float;
-      layout(location = 0) out vec4 outC;
-      in vec2 vQ;
-      in vec2 vMeta;
-      void main() {
-        // 4-pointed anime star-glint diamond + soft glowing center!
-        float d = length(vQ);
-        if (d > 1.0) discard;
-        float star = exp(-(abs(vQ.x) * 4.2 + abs(vQ.y) * 4.2)) + 0.55 * exp(-d * d * 7.5);
-        float a = clamp(star, 0.0, 1.0) * vMeta.x;
-        if (a < 0.015) discard;
-        vec3 col = mix(vec3(0.92, 0.98, 1.15), vec3(1.55, 1.28, 0.62), vMeta.y);
-        outC = vec4(col, a);
-      }
-    `;
-    const moteMat = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3,
-      vertexShader: moteVert,
-      fragmentShader: moteFrag,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    this.moteMesh = new THREE.Mesh(mGeo, moteMat);
-    this.moteMesh.frustumCulled = false;
-    this.moteMesh.renderOrder = 6;
-    this.scene.add(this.moteMesh);
-  }
-
   placeAt(worldPos, routeFrame) {
     this.root.position.copy(worldPos);
-    const basisMat = new THREE.Matrix4().makeBasis(routeFrame.right, routeFrame.up, routeFrame.tangent.clone().negate());
+    const basisMat = this._tmpBasis.makeBasis(routeFrame.right, routeFrame.up, this._tmpVecA.copy(routeFrame.tangent).negate());
     this.root.quaternion.setFromRotationMatrix(basisMat);
     this.root.updateMatrixWorld(true);
     this.prevWorldPos.copy(worldPos);
     this.cloak.started = false;
     this.cloak.start();
-    for (const tr of this.trails) {
-      for (const p of tr.history) p.copy(worldPos);
-    }
   }
 
   reset(worldPos, routeFrame) {
@@ -607,11 +468,11 @@ export class PaintedWitchController {
     this.currentSpeed = THREE.MathUtils.lerp(this.currentSpeed, targetSpeed, 5.0 * clampedDt);
 
     // Position relative to real undulating terrain (or mirror-lake water surface) under her!
-    const worldXZ = routeFrame.point.clone().addScaledVector(routeFrame.right, this.localX);
+    const worldXZ = this._tmpVecA.copy(routeFrame.point).addScaledVector(routeFrame.right, this.localX);
     const groundY = this.field.heightAt(worldXZ.x, worldXZ.z);
     const surfaceY = envModifiers.surfaceHeightAt ? envModifiers.surfaceHeightAt(worldXZ.x, worldXZ.z) : groundY;
     const terrainY = Math.max(groundY, surfaceY);
-    const worldPos = new THREE.Vector3(
+    const worldPos = this._tmpWorldPos.set(
       worldXZ.x,
       terrainY + this.localY + Math.sin(time * 3.2) * 0.06,
       worldXZ.z
@@ -621,8 +482,9 @@ export class PaintedWitchController {
     this.prevWorldPos.copy(worldPos);
     this.root.position.copy(worldPos);
 
-    const basisMat = new THREE.Matrix4().makeBasis(routeFrame.right, routeFrame.up, routeFrame.tangent.clone().negate());
-    this.root.quaternion.setFromRotationMatrix(basisMat);
+    const backDir = this._tmpVecB.copy(routeFrame.tangent).negate();
+    this._tmpBasis.makeBasis(routeFrame.right, routeFrame.up, backDir);
+    this.root.quaternion.setFromRotationMatrix(this._tmpBasis);
 
     const curveBank = (routeFrame.curvatureX || 0) * -0.45;
     const targetRoll = THREE.MathUtils.clamp(-this.vx * 0.055 + curveBank, -0.78, 0.78);
@@ -648,7 +510,7 @@ export class PaintedWitchController {
 
     this.root.updateMatrixWorld(true);
 
-    const lanternWorld = new THREE.Vector3();
+    const lanternWorld = this._tmpLantern;
     this.lanternBulb.getWorldPosition(lanternWorld);
     this.field.setLamp(lanternWorld.x, lanternWorld.y, lanternWorld.z, lampPower * 2.4);
 
@@ -673,7 +535,6 @@ export class PaintedWitchController {
     );
 
     // Update Real 19x14 Verlet Cloth Cloak with valley gusts + seated slipstream!
-    const backDir = routeFrame.tangent.clone().negate();
     // Exact Galilean-invariant slipstream: worldVel cancels vertex motion at any speed, leaving a pure trailing Ghibli breeze!
     const sideCross = THREE.MathUtils.clamp(-(envModifiers.crosswindForce || 0) * 0.18, -2.5, 2.5);
     const airFn = (x, y, z, out) => {
@@ -714,97 +575,6 @@ export class PaintedWitchController {
     const vis = !(this.invulnTimer > 0 && this.boostTimer <= 0 && this.overloadTimer <= 0 && Math.floor(time * 16) % 2 === 1);
     this.witchGroup.visible = vis;
     this.cloakMesh.visible = vis;
-
-    // Update Calligraphic Corkscrew Anime Wind-Wisps & Twinkling Starlight Motes!
-    const rigQuat = this.rig.getWorldQuaternion(new THREE.Quaternion());
-    const ribbonRight = new THREE.Vector3(1, 0, 0).applyQuaternion(rigQuat);
-    const ribbonUp = new THREE.Vector3(0, 1, 0).applyQuaternion(rigQuat);
-    const isBoosted = this.boostTimer > 0 || this.overloadTimer > 0;
-    const maneuver = THREE.MathUtils.clamp((Math.abs(this.vx) + Math.abs(this.vy)) / 12.0, 0, 1);
-    const ribbonWidth = isBoosted ? 0.052 : (0.016 + maneuver * 0.022);
-    const baseOpacity = isBoosted ? 0.68 : (0.11 + maneuver * 0.28);
-
-    const bristleTip = new THREE.Vector3(0, 0.04, 1.52);
-    this.rig.localToWorld(bristleTip);
-
-    for (const tr of this.trails) {
-      const ang = time * (isBoosted ? 11.0 : 6.2) + tr.phase;
-      const spiralR = isBoosted ? 0.22 : (0.09 + maneuver * 0.11);
-      const emitPos = bristleTip.clone()
-        .addScaledVector(ribbonRight, Math.cos(ang) * spiralR)
-        .addScaledVector(ribbonUp, Math.sin(ang) * spiralR * 0.75);
-
-      for (let i = this.trailCount - 1; i > 0; i--) {
-        tr.history[i].copy(tr.history[i - 1]);
-        // Gentle outward air-turbulence curl as the wisp drifts back
-        const swirl = time * 4.5 + i * 0.28 + tr.phase;
-        tr.history[i].x += Math.cos(swirl) * 0.008;
-        tr.history[i].y += (Math.sin(swirl) * 0.006 + 0.003);
-      }
-      tr.history[0].copy(emitPos);
-
-      tr.mat.uniforms.uTime.value = time;
-      if (this.overloadTimer > 0) tr.mat.uniforms.uColor.value.setRGB(0.85, 1.25, 2.2);
-      else if (this.boostTimer > 0) tr.mat.uniforms.uColor.value.setRGB(1.45, 1.28, 0.78);
-      else tr.mat.uniforms.uColor.value.setRGB(1.02, 1.06, 1.12);
-      tr.mat.uniforms.uOpacity.value = baseOpacity;
-
-      const posArr = tr.geo.attributes.position.array;
-      for (let i = 0; i < this.trailCount; i++) {
-        const pt = tr.history[i];
-        const u = i / (this.trailCount - 1);
-        // Active S-dancing anime wind-curl wave along the ribbon so it never looks like a straight line!
-        const waveA = time * 13.0 - u * 11.5 + tr.phase;
-        const waveAmp = (0.04 + 0.26 * u) * (isBoosted ? 1.35 : 0.85);
-        const wx = pt.x + ribbonRight.x * Math.cos(waveA) * waveAmp + ribbonUp.x * Math.sin(waveA) * waveAmp * 0.65;
-        const wy = pt.y + ribbonRight.y * Math.cos(waveA) * waveAmp + ribbonUp.y * Math.sin(waveA) * waveAmp * 0.65;
-        const wz = pt.z + ribbonRight.z * Math.cos(waveA) * waveAmp + ribbonUp.z * Math.sin(waveA) * waveAmp * 0.65;
-        const taper = Math.sin(Math.min(1, u * 3.5) * Math.PI * 0.5) * (1.0 - u) * ribbonWidth;
-        const idx = i * 6;
-        posArr[idx] = wx - ribbonRight.x * taper;
-        posArr[idx + 1] = wy - ribbonRight.y * taper;
-        posArr[idx + 2] = wz - ribbonRight.z * taper;
-        posArr[idx + 3] = wx + ribbonRight.x * taper;
-        posArr[idx + 4] = wy + ribbonRight.y * taper;
-        posArr[idx + 5] = wz + ribbonRight.z * taper;
-      }
-      tr.geo.attributes.position.needsUpdate = true;
-    }
-
-    // Update Twinkling Starlight & Wind-Firefly Motes behind Broom!
-    const speedActive = this.worldVel.lengthSq() > 4.0 ? 1.0 : 0.35;
-    for (let i = 0; i < this.moteCount; i++) {
-      const m = this.motes[i];
-      m.age += clampedDt;
-      if (m.age >= m.life) {
-        m.age = 0;
-        const a = time * 9.0 + m.phase;
-        const rad = 0.04 + (Math.sin(m.phase * 7.1) * 0.5 + 0.5) * 0.16;
-        m.pos.copy(bristleTip)
-          .addScaledVector(ribbonRight, Math.cos(a) * rad)
-          .addScaledVector(ribbonUp, Math.sin(a) * rad);
-        m.vel.set(
-          backDir.x * (2.2 + (i % 4) * 0.8) + Math.cos(a + 1.5) * 0.9,
-          0.35 + Math.sin(a * 1.7) * 0.65,
-          backDir.z * (2.2 + (i % 4) * 0.8) + Math.sin(a + 1.5) * 0.9
-        );
-      } else {
-        m.pos.addScaledVector(m.vel, clampedDt);
-        m.pos.y += Math.sin(time * 6.0 + m.phase) * 0.25 * clampedDt;
-      }
-      const lifeU = m.age / m.life;
-      const twinkle = 0.55 + 0.45 * Math.sin(time * 18.0 + m.phase * 5.0);
-      const alpha = Math.sin(lifeU * Math.PI) * twinkle * speedActive * (isBoosted ? 0.95 : 0.62);
-      const scale = m.size * (isBoosted ? 1.55 : 1.0) * (1.0 - 0.35 * lifeU);
-      this.moteData[i * 4] = m.pos.x;
-      this.moteData[i * 4 + 1] = m.pos.y;
-      this.moteData[i * 4 + 2] = m.pos.z;
-      this.moteData[i * 4 + 3] = scale;
-      this.moteMeta[i * 2] = alpha;
-      this.moteMeta[i * 2 + 1] = this.overloadTimer > 0 ? 0.15 : m.tint;
-    }
-    this.motePosAttr.needsUpdate = true;
-    this.moteMetaAttr.needsUpdate = true;
 
     return { worldPos, terrainY, lanternWorld };
   }

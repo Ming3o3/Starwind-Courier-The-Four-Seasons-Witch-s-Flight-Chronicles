@@ -508,22 +508,19 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
     // The frame as paint: round each point, four overlapping patches; the calmest of them gives its colour. Edges
     // stay where they are and everything between them goes flat, as a loaded brush leaves it.
     vec3 painted(vec2 uv) {
-      // a finer brush for what is near: grass at your feet keeps its blades, the far country goes to flat paint
+      vec4 center = textureLod(tHdr, uv, 0.0);
+      // Early-out immediately for already-painted pixels (sky, backdrop, houses, far plain, cel figure -> >55% of screen!)
+      if (center.a < 0.6) return center.rgb;
       float away = 0.12 / max(1.0 - textureLod(tDepth, uv, 0.0).r, 1e-6);
-      int r = int(uPaint);
-      // (what is painted already keeps its detail)
-      bool done = textureLod(tHdr, uv, 0.0).a < 0.6;
-      // The brush is broadest in the middle distance, where grass is a mass. Near, it leaves the strokes of the
-      // blades alone; far off, where a house is a few pixels across, it leaves those alone too.
-      r = min(r, 2);
+      int r = min(int(uPaint), 2);
       if (away < 16.0 || away > 140.0) r = 1;
-      if (done) r = 0;
+      if (r <= 0) return center.rgb;
       vec3 m[4];
       vec3 s[4];
       for (int k = 0; k < 4; k++) { m[k] = vec3(0.0); s[k] = vec3(0.0); }
       for (int j = -r; j <= r; j++) {
         for (int i = -r; i <= r; i++) {
-          vec3 c = textureLod(tHdr, uv + vec2(float(i), float(j)) * uPaintTexel, 0.0).rgb;
+          vec3 c = (i == 0 && j == 0) ? center.rgb : textureLod(tHdr, uv + vec2(float(i), float(j)) * uPaintTexel, 0.0).rgb;
           c = c / (1.0 + c);
           vec3 cc = c * c;
           if (i <= 0 && j <= 0) { m[0] += c; s[0] += cc; }
@@ -539,7 +536,6 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
         vec3 mean = m[k] / n;
         vec3 var = abs(s[k] / n - mean * mean);
         float v = var.r + var.g + var.b;
-        // (the calmest patch nearly alone, but never a hard choice: a hard one flickers)
         float w = 1.0 / (1e-7 + v * v * v * v * 1e12);
         sum += mean * w;
         total += w;
@@ -547,19 +543,16 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
       vec3 o = sum / total;
       return o / (1.0 - min(o, vec3(0.985)));
     }
-    // The inked line round a figure. A figure's parts each write a small alpha of their own (valley/wanderer.js),
-    // smaller than anything else writes; where one of those meets a different alpha, there is a line.
     float inkAt(vec2 uv) {
       float a = textureLod(tHdr, uv, 0.0).a;
-      float da = textureLod(tDepth, uv, 0.0).r;
       vec2 w = uPaintTexel * max(1.0, 1.0 / (uPaintTexel.y * 1080.0));
       float e = 0.0;
+      float da = -1.0;
       for (int k = 0; k < 4; k++) {
         vec2 o = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
         float b = textureLod(tHdr, uv + o * w, 0.0).a;
         if (min(a, b) >= 0.23) continue;
-        // (a line where the figure stands in front of something, or one of its parts meets another: none where a
-        // blade of grass stands in front of it, or every blade would be inked)
+        if (da < 0.0) da = textureLod(tDepth, uv, 0.0).r;
         float db = textureLod(tDepth, uv + o * w, 0.0).r;
         if (max(a, b) >= 0.23 && (a < b ? db < da : da < db)) continue;
         e = max(e, abs(a - b));
@@ -651,22 +644,27 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
       renderer.setRenderTarget(rtScene);
       renderer.render(scene, camera);
       const anyFire = state.burning > 0 || frame.torch.size > 0;
-      if (anyFire) pass(marchMaterial, rtFire);
-      else {
-        renderer.setRenderTarget(rtFire);
-        renderer.setClearColor(0x000000, 0);
-        renderer.clear();
-      }
-      pass(compositeMaterial, rtComposite);
-      if (particles.count) {
-        const auto = renderer.autoClear;
-        renderer.autoClear = false;
-        renderer.setRenderTarget(rtComposite);
-        renderer.render(particles.scene, camera);
-        renderer.autoClear = auto;
+      const anyParticles = particles.count > 0;
+      let hdrSource = rtScene;
+      if (anyFire || anyParticles) {
+        if (anyFire) pass(marchMaterial, rtFire);
+        else {
+          renderer.setRenderTarget(rtFire);
+          renderer.setClearColor(0x000000, 0);
+          renderer.clear();
+        }
+        pass(compositeMaterial, rtComposite);
+        if (anyParticles) {
+          const auto = renderer.autoClear;
+          renderer.autoClear = false;
+          renderer.setRenderTarget(rtComposite);
+          renderer.render(particles.scene, camera);
+          renderer.autoClear = auto;
+        }
+        hdrSource = rtComposite;
       }
 
-      let src = rtComposite;
+      let src = hdrSource;
       for (let i = 0; i < rtDown.length; i++) {
         const m = i === 0 ? bloomFirst : bloomDown;
         m.uniforms.tSrc.value = src.texture;
@@ -682,6 +680,7 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
         pass(bloomUp, rtUp[i]);
         prev = rtUp[i];
       }
+      finalMaterial.uniforms.tHdr.value = hdrSource.texture;
       finalMaterial.uniforms.uBloom.value = frame.bloom;
       finalMaterial.uniforms.uExposure.value = frame.exposure;
       finalMaterial.uniforms.uPaint.value = frame.paint ?? 0;

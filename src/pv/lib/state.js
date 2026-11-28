@@ -116,6 +116,7 @@ export class FieldState {
     this.tex = byteTexture(this.data, this.N);
     this.dirty = new Dirty(this.tex, this.N);
     this.scanRow = 0;
+    this.bendIdleTimer = 999; // skip 60k/frame scan loop when no grass was bent in the last recover window!
     /** Texels cut since you last emptied it: x, z, the height they were, the height they are (metres). */
     this.cutEvents = [];
 
@@ -278,6 +279,7 @@ export class FieldState {
       }
     }
     if (maxI >= minI) {
+      this.bendIdleTimer = 0;
       if (maxI - minI > N / 2 || maxJ - minJ > N / 2) this.dirty.all = true;
       else this.dirty.add(minI, minJ, maxI, maxJ);
     }
@@ -528,6 +530,8 @@ export class FieldState {
 
   /** Flattened grass stands back up and cut grass grows, a band of rows a frame, so it costs nearly nothing. */
   scan(dt) {
+    this.bendIdleTimer += dt;
+    if (this.regrow <= 0 && this.bendIdleTimer > Math.max(12, this.recover * 2.2)) return;
     const { N, data } = this;
     const pass = 1.5;
     const rows = Math.max(1, Math.round((N * dt) / pass));
