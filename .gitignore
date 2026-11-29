@@ -3,6 +3,7 @@ dist/
 .DS_Store
 *.keystore
 *.apk.idsig
+/星风信使-四季魔女飞行录/
 android/.gradle/
 android/build/
 android/app/build/

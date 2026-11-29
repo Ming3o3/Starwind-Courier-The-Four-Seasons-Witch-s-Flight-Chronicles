@@ -177,6 +177,7 @@ async function bootPaintedValleyWitchGame() {
   const snapChaseCamera = (rFrame) => {
     const wPos = witch.root.position;
     camPos.copy(wPos).addScaledVector(rFrame.tangent, -5.4).add(new THREE.Vector3(0, 1.35, 0));
+    routeWorld.resolveCameraPosition(wPos, camPos);
     camLookAt.copy(wPos).addScaledVector(rFrame.tangent, 22.0).add(new THREE.Vector3(0, 0.55, 0));
     camera.position.copy(camPos);
     camera.up.set(0, 1, 0);
@@ -564,6 +565,7 @@ async function bootPaintedValleyWitchGame() {
 
     const camGround = routeWorld.surfaceHeightAt(wantPos.x, wantPos.z) + 0.65;
     if (wantPos.y < camGround) wantPos.y = camGround;
+    routeWorld.resolveCameraPosition(wPos, wantPos);
 
     const wantLook = _camWantLook.copy(wPos)
       .addScaledVector(rFrame.tangent, 22.0)
@@ -572,6 +574,7 @@ async function bootPaintedValleyWitchGame() {
 
     const k = 1.0 - Math.exp(-9.0 * dt);
     camPos.lerp(wantPos, k);
+    routeWorld.resolveCameraPosition(wPos, camPos);
     camLookAt.lerp(wantLook, k);
 
     camera.position.copy(camPos);
@@ -641,6 +644,7 @@ async function bootPaintedValleyWitchGame() {
 
       witch.baseSpeed = Math.min(33.0, 20.5 + distance * 0.003);
       const input = getFlightInput();
+      const prevRouteS = routeWorld.routeS;
 
       const rwStep = routeWorld.update(dt, elapsed, witch.currentSpeed, curSeason, curTime, curWeather, witch, {
         onLightningFlash: (strikePos) => {
@@ -658,6 +662,7 @@ async function bootPaintedValleyWitchGame() {
         onStrikeHit: () => {
           if (witch.takeDamage()) {
             camShake = 0.75;
+            pulseHaptic(45);
             audio.playCatMeow();
             showToast('落雷惊掠 · 黑猫守护减一');
             if (witch.shields <= 0) triggerGameOver();
@@ -675,6 +680,23 @@ async function bootPaintedValleyWitchGame() {
         },
         onTornadoSlipstream: () => {
           if (Math.random() < 0.03) showToast('乘借龙卷顺风 · 风灵充盈');
+        },
+        onBuildingHit: () => {
+          if (witch.takeDamage()) {
+            camShake = 0.65;
+            pulseHaptic(40);
+            audio.playCatMeow();
+            if (witch.shields <= 0) triggerGameOver();
+          }
+        },
+        onBuildingNearMiss: () => {
+          witch.magic = Math.min(100, witch.magic + 15);
+          score += 90;
+          audio.playNearMiss();
+        },
+        onBuildingBoostGraze: () => {
+          score += 120;
+          audio.playNearMiss();
         },
       });
 
@@ -699,8 +721,9 @@ async function bootPaintedValleyWitchGame() {
         frame.torch.size = 0;
       }
 
-      distance += witch.currentSpeed * dt * 1.15;
-      score += Math.floor(witch.currentSpeed * dt * 0.45);
+      const deltaS = Math.max(0, routeWorld.routeS - prevRouteS);
+      distance += deltaS * 1.15;
+      score += Math.floor(deltaS * 0.45);
 
       const wPos = witch.root.position;
       const magnet = (witch.boostTimer > 0 || witch.overloadTimer > 0) ? 5.2 : 2.5;

@@ -643,6 +643,44 @@ function buildHouseGeometries() {
   };
 }
 
+// Exact 3D OBB + sloped-roof collision parts matching every shell in `buildHouseGeometries()`
+const HOUSE_COLLIDER_SHAPES = {
+  cottage: [
+    { cx: 0, cz: 0, wallHx: 3.55, wallHz: 5.05, roofHx: 4.1, roofHz: 5.55, y0: -2.2, eaveY: 3.5, peakY: 7.25, roofType: 'gableZ' },
+  ],
+  house: [
+    { cx: 0, cz: 0, wallHx: 3.8, wallHz: 5.55, roofHx: 4.3, roofHz: 6.05, y0: -2.2, eaveY: 6.3, peakY: 10.3, roofType: 'gableZ' },
+  ],
+  wing: [
+    { cx: 0, cz: 0, wallHx: 3.8, wallHz: 5.55, roofHx: 4.3, roofHz: 6.05, y0: -2.2, eaveY: 6.1, peakY: 10.0, roofType: 'gableZ' },
+    { cx: 6.2, cz: -1.0, wallHx: 2.8, wallHz: 3.8, roofHx: 3.3, roofHz: 4.3, y0: -2.2, eaveY: 3.5, peakY: 6.35, roofType: 'gableZ' },
+  ],
+  tall: [
+    { cx: 0, cz: 0, wallHx: 3.55, wallHz: 4.3, roofHx: 4.05, roofHz: 4.8, y0: -2.2, eaveY: 9.2, peakY: 13.0, roofType: 'hip' },
+  ],
+  long: [
+    { cx: 0, cz: 0, wallHx: 4.05, wallHz: 9.05, roofHx: 4.55, roofHz: 9.55, y0: -2.2, eaveY: 4.7, peakY: 9.2, roofType: 'gableZ' },
+  ],
+  church: [
+    { cx: 0, cz: 0, wallHx: 4.55, wallHz: 8.05, roofHx: 5.05, roofHz: 8.55, y0: -2.2, eaveY: 8.1, peakY: 13.4, roofType: 'gableZ' },
+    { cx: 0, cz: 10.0, wallHx: 2.55, wallHz: 2.55, roofHx: 2.9, roofHz: 2.9, y0: -2.2, eaveY: 16.5, peakY: 24.6, roofType: 'pyramid' },
+  ],
+  slim: [
+    { cx: 0, cz: 0, wallHx: 2.05, wallHz: 2.05, roofHx: 2.4, roofHz: 2.4, y0: -2.2, eaveY: 19.5, peakY: 25.8, roofType: 'pyramid' },
+  ],
+  millTower: [
+    { cx: 0, cz: 0, wallHx: 2.45, wallHz: 2.45, roofHx: 2.55, roofHz: 2.55, y0: -1.0, eaveY: 10.5, peakY: 13.9, roofType: 'pyramid' },
+  ],
+  townArch: [
+    { cx: -10.5, cz: 0, wallHx: 2.15, wallHz: 2.15, roofHx: 2.5, roofHz: 2.5, y0: -2.2, eaveY: 13.5, peakY: 18.4, roofType: 'pyramid' },
+    { cx: 10.5, cz: 0, wallHx: 2.15, wallHz: 2.15, roofHx: 2.5, roofHz: 2.5, y0: -2.2, eaveY: 13.5, peakY: 18.4, roofType: 'pyramid' },
+    { cx: 0, cz: 0, wallHx: 8.6, wallHz: 1.55, roofHx: 9.1, roofHz: 1.75, y0: 8.3, eaveY: 10.45, peakY: 11.2, roofType: 'flat', isBridge: true },
+  ],
+  viaduct: [
+    { cx: 0, cz: 0, wallHx: 18.0, wallHz: 1.65, roofHx: 18.3, roofHz: 1.8, y0: 7.8, eaveY: 9.4, peakY: 9.85, roofType: 'flat', isBridge: true },
+  ],
+};
+
 const WALL_PALETTE = [
   [0.95, 0.92, 0.82],
   [0.92, 0.86, 0.68],
@@ -855,6 +893,7 @@ export class InfinitePaintedWorld {
     this.segments = [];
     this.spatialCells = new Map();
     this.lakes = [];
+    this.activeBuildings = [];
 
     this.routeS = 0;
     this.lightningCooldown = 2.2;
@@ -1929,10 +1968,12 @@ export class InfinitePaintedWorld {
       }
       if (bw.meadow > 0.65 && seg.idx >= 2 && seg.inRegion % 4 === 2) {
         const side = (seg.inRegion % 2 === 0 ? 1 : -1);
-        const lx = side * (6.5 + rnd() * 3.0);
+        const lx = side * (6.8 + rnd() * 3.0);
         const [wx, wz, wy] = atLocal(0.5, lx);
-        this._addWindmill(group, wx, wy, wz, yaw + side * 0.25, 1.15, windmills);
-        obstacles.push({ s: midS, localX: lx, localY: 6.0, radiusX: 3.3, radiusY: 5.8, hit: false, nearMissed: false });
+        const wYaw = yaw + side * 0.25;
+        this._addWindmill(group, wx, wy, wz, wYaw, 1.15, windmills, buildings);
+        // Rotating wooden sails disc slightly ahead of the stone windmill tower
+        obstacles.push({ s: midS - 2.4, localX: lx, localY: 10.5, radiusX: 4.1, radiusY: 4.1, hit: false, nearMissed: false });
       }
       if (seg.idx === 4 || (bw.meadow > 0.5 && seg.inRegion === 8)) {
         const side = seg.idx === 4 ? -1 : 1;
@@ -1952,16 +1993,22 @@ export class InfinitePaintedWorld {
           // Outskirts have sparser cottages set slightly further back; town core has full street frontage!
           if (rnd() > bw.town * 1.12) continue;
           const setback = (1.0 - bw.town) * 10.0;
-          const lx = side * (15.5 + setback + rnd() * 3.5);
-          const [bx, bz, by] = atLocal(f, lx);
           const sh = bw.town < 0.65 ? 'cottage'
             : (seg.inRegion === 6 && side === 1 && f < 0.5) ? 'church'
               : (seg.inRegion % 4 === 1 && f > 0.5 && side === -1) ? 'slim'
                 : shapes[Math.floor(rnd() * shapes.length)];
+          // Align long naves, churches & courtyard-wings along the boulevard (wing's +X annex pointing outward away from street!)
+          const alignAlongStreet = sh === 'long' || sh === 'church' || sh === 'wing' || rnd() < 0.45;
+          const baseTurn = alignAlongStreet
+            ? yaw + (side > 0 ? 0 : Math.PI)
+            : yaw + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+          const streetOffset = alignAlongStreet ? 14.2 : 15.8;
+          const lx = side * (streetOffset + setback + rnd() * 2.8);
+          const [bx, bz, by] = atLocal(f, lx);
           buildings.push({
             x: bx, y: by, z: bz,
-            turn: yaw + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) + (rnd() - 0.5) * 0.2,
-            scale: (0.98 + 0.22 * bw.town) + rnd() * 0.22,
+            turn: baseTurn + (rnd() - 0.5) * 0.14,
+            scale: (0.98 + 0.22 * bw.town) + rnd() * 0.20,
             shape: sh,
             wall: WALL_PALETTE[Math.floor(rnd() * WALL_PALETTE.length)],
             roof: sh === 'church' ? SLATE_ROOF : ROOF_PALETTE[Math.floor(rnd() * ROOF_PALETTE.length)],
@@ -1993,9 +2040,6 @@ export class InfinitePaintedWorld {
           wall: WALL_PALETTE[0],
           roof: ROOF_PALETTE[1],
         });
-        obstacles.push({ s: midS, localX: 0, localY: 9.6, radiusX: 9.5, radiusY: 1.45, hit: false, nearMissed: false });
-        obstacles.push({ s: midS, localX: -10.5, localY: 7.5, radiusX: 2.3, radiusY: 7.5, hit: false, nearMissed: false });
-        obstacles.push({ s: midS, localX: 10.5, localY: 7.5, radiusX: 2.3, radiusY: 7.5, hit: false, nearMissed: false });
       }
     }
 
@@ -2124,12 +2168,44 @@ export class InfinitePaintedWorld {
       group.add(mesh);
     });
 
+    const buildingColliders = [];
     const byShape = new Map();
     for (const bld of buildings) {
+      const col = this._buildColliderForBuilding(bld);
+      if (col) buildingColliders.push(col);
+      if (bld.skipBatch) continue;
       let arr = byShape.get(bld.shape);
       if (!arr) { arr = []; byShape.set(bld.shape, arr); }
       arr.push(bld);
     }
+    // Ensure starlight envelopes & boost rings never spawn buried inside a roof or wall
+    for (const colItem of collectibles) {
+      const p = colItem.worldPos;
+      for (const bCol of buildingColliders) {
+        const dx = p.x - bCol.x, dz = p.z - bCol.z;
+        if (dx * dx + dz * dz > bCol.maxR2) continue;
+        for (const part of bCol.parts) {
+          const rx = p.x - part.pcx, rz = p.z - part.pcz;
+          const ux = rx * part.axX + rz * part.axZ;
+          const uz = rx * part.azX + rz * part.azZ;
+          if (Math.abs(ux) < part.roofHx + 1.0 && Math.abs(uz) < part.roofHz + 1.0) {
+            if (part.isBridge) {
+              if (p.y > part.minY - 1.3 && p.y < part.peakY + 1.5) {
+                p.y = part.minY - 1.55;
+                colItem.mesh.position.y = p.y;
+              }
+            } else {
+              const rY = this._roofSurfaceY(part, ux, uz) + 1.55;
+              if (p.y < rY) {
+                p.y = rY;
+                colItem.mesh.position.y = p.y;
+              }
+            }
+          }
+        }
+      }
+    }
+
     for (const [shapeName, mine] of byShape.entries()) {
       const baseGeo = this.houseGeos[shapeName];
       if (!baseGeo) continue;
@@ -2157,6 +2233,7 @@ export class InfinitePaintedWorld {
       group,
       trees,
       windmills,
+      buildingColliders,
       collectibles,
       obstacles,
       turnGates,
@@ -2165,7 +2242,365 @@ export class InfinitePaintedWorld {
     });
   }
 
-  _addWindmill(group, x, y, z, yaw, scale, windmills) {
+  _buildColliderForBuilding(bld) {
+    const defs = HOUSE_COLLIDER_SHAPES[bld.shape];
+    if (!defs) return null;
+    const cosT = Math.cos(bld.turn);
+    const sinT = Math.sin(bld.turn);
+    const sc = bld.scale;
+    // Three.js Y-axis rotation: local +X -> (cosT, -sinT), local +Z -> (sinT, cosT)
+    const axX = cosT, axZ = -sinT;
+    const azX = sinT, azZ = cosT;
+    let maxR = 0;
+    const parts = defs.map((d) => {
+      const pcx = bld.x + (d.cx * cosT + d.cz * sinT) * sc;
+      const pcz = bld.z + (-d.cx * sinT + d.cz * cosT) * sc;
+      const wallHx = d.wallHx * sc;
+      const wallHz = d.wallHz * sc;
+      const roofHx = d.roofHx * sc;
+      const roofHz = d.roofHz * sc;
+      const reach = Math.hypot(d.cx * sc, d.cz * sc) + Math.hypot(roofHx, roofHz) + 4.5;
+      if (reach > maxR) maxR = reach;
+      return {
+        pcx, pcz,
+        axX, axZ, azX, azZ,
+        wallHx, wallHz,
+        roofHx, roofHz,
+        minY: bld.y + d.y0 * sc,
+        eaveY: bld.y + d.eaveY * sc,
+        peakY: bld.y + d.peakY * sc,
+        roofType: d.roofType,
+        isBridge: !!d.isBridge,
+      };
+    });
+    return {
+      x: bld.x,
+      y: bld.y,
+      z: bld.z,
+      shape: bld.shape,
+      maxR2: maxR * maxR,
+      parts,
+      hit: false,
+      nearMissed: false,
+    };
+  }
+
+  _roofSurfaceY(part, ux, uz) {
+    if (part.roofType === 'gableZ') {
+      const tX = Math.min(1, Math.abs(ux) / Math.max(0.1, part.roofHx));
+      return part.peakY - (part.peakY - part.eaveY) * tX;
+    }
+    if (part.roofType === 'hip') {
+      const t = Math.min(1, Math.max(Math.abs(ux) / Math.max(0.1, part.roofHx), Math.abs(uz) / Math.max(0.1, part.roofHz)));
+      return part.peakY - (part.peakY - part.eaveY) * t;
+    }
+    if (part.roofType === 'pyramid') {
+      const t = Math.min(1, Math.hypot(ux / Math.max(0.1, part.roofHx), uz / Math.max(0.1, part.roofHz)));
+      return part.peakY - (part.peakY - part.eaveY) * t;
+    }
+    return part.peakY;
+  }
+
+  /**
+   * Scheme 1 Solid 3D Building Interaction:
+   * - Side walls: smooth cushion & zero-damage wall sliding along plaster facades
+   * - Rooftops & eaves: warm thermal updraft lift over red-tile roofs + near-miss magic recharge
+   * - Head-on front walls below eaves: deducts 1 black cat shield & smoothly glances/slides out into the street with zero interior clipping
+   */
+  resolveWitchBuildings(witch, worldPos, terrainY, bob, routeFrame, forwardStep, dt, callbacks = {}) {
+    if (!this.activeBuildings.length) return terrainY;
+    const PAD_XZ = 0.92;
+    const PAD_ROOF = 0.62;
+    const PAD_HEAD = 1.22;
+    const maxX = witch.maxX ?? 14.0;
+    const minY = witch.minY ?? 0.85;
+    const maxY = witch.maxY ?? 17.5;
+
+    let remainingPullBack = Math.max(0, forwardStep * 0.94);
+    let wy = worldPos.y;
+
+    for (let bi = 0; bi < this.activeBuildings.length; bi++) {
+      const bld = this.activeBuildings[bi];
+      const bdx = worldPos.x - bld.x;
+      const bdz = worldPos.z - bld.z;
+      if (bdx * bdx + bdz * bdz > bld.maxR2) continue;
+
+      for (let pi = 0; pi < bld.parts.length; pi++) {
+        const part = bld.parts[pi];
+        const rx = worldPos.x - part.pcx;
+        const rz = worldPos.z - part.pcz;
+        const ux = rx * part.axX + rz * part.axZ;
+        const uz = rx * part.azX + rz * part.azZ;
+        const ax = Math.abs(ux);
+        const az = Math.abs(uz);
+
+        // 1. Overhead covered bridge underside (e.g. `townArch` at Y = 8.3..11.2m): pass cleanly underneath!
+        if (part.isBridge && wy + PAD_HEAD <= part.minY + 0.55) {
+          if (ax < part.wallHx + 0.6 && az < part.wallHz + PAD_XZ && wy + PAD_HEAD > part.minY) {
+            wy = part.minY - PAD_HEAD;
+            witch.localY = Math.max(minY, wy - terrainY - bob);
+            if (witch.vy > 0) witch.vy = 0;
+            worldPos.y = wy;
+          }
+          continue;
+        }
+
+        // 2. Warm Rooftop Updraft & Sloped Tile Skimming (when approaching at or near eave height, provided spire fits flight ceiling)
+        const eaveMargin = (part.eaveY - terrainY < 4.4) ? 1.55 : 1.28;
+        const canVaultRoof = (part.peakY - terrainY) <= maxY + 1.5;
+        if (canVaultRoof && wy >= part.eaveY - eaveMargin) {
+          if (ax < part.roofHx + 1.65 && az < part.roofHz + 2.35) {
+            const roofY = this._roofSurfaceY(part, ux, uz);
+            const targetClearY = roofY + PAD_ROOF;
+            const inX = 1.0 - smoothstep(part.roofHx - 0.1, part.roofHx + 1.65, ax);
+            const inZ = 1.0 - smoothstep(part.roofHz - 0.1, part.roofHz + 2.35, az);
+            const aura = inX * inZ;
+            if (aura > 0.01 && wy < targetClearY + 1.35) {
+              const needLift = (targetClearY + 0.30) - wy;
+              if (needLift > 0) {
+                witch.vy = Math.max(witch.vy, Math.min(15.5, needLift * 6.8 * aura));
+                wy += needLift * Math.min(1, dt * 8.5 * aura);
+              }
+            }
+            if (ax < part.roofHx + 0.65 && az < part.roofHz + 0.85) {
+              if (wy < targetClearY) {
+                wy = targetClearY;
+                if (witch.vy < 1.0) witch.vy = 1.0;
+              }
+              if (!bld.nearMissed && wy < targetClearY + 1.55) {
+                bld.nearMissed = true;
+                callbacks.onBuildingNearMiss?.();
+              }
+            }
+            witch.localY = THREE.MathUtils.clamp(wy - terrainY - bob, minY, Math.max(maxY, wy - terrainY + 0.6));
+            worldPos.y = terrainY + witch.localY + bob;
+            wy = worldPos.y;
+          }
+          continue;
+        }
+
+        // 3. Solid Wall Zone (below eaves): compute exact lateral interval `[latEnter, latExit]` along `routeFrame.right`
+        if (wy < part.minY - PAD_HEAD || wy > part.peakY + PAD_ROOF) continue;
+        const P0 = routeFrame.point;
+        const R = routeFrame.right;
+        const T = routeFrame.tangent;
+        const d0x = P0.x - part.pcx;
+        const d0z = P0.z - part.pcz;
+        const u0x = d0x * part.axX + d0z * part.axZ;
+        const u0z = d0x * part.azX + d0z * part.azZ;
+        const kx = R.x * part.axX + R.z * part.axZ;
+        const kz = R.x * part.azX + R.z * part.azZ;
+
+        const hx = part.wallHx + PAD_XZ;
+        const hz = part.wallHz + PAD_XZ;
+
+        let latEnter = -1e9, latExit = 1e9;
+        if (Math.abs(kx) > 1e-5) {
+          const t1 = (-hx - u0x) / kx;
+          const t2 = (hx - u0x) / kx;
+          latEnter = Math.max(latEnter, Math.min(t1, t2));
+          latExit = Math.min(latExit, Math.max(t1, t2));
+        } else if (Math.abs(u0x) >= hx) {
+          continue;
+        }
+        if (Math.abs(kz) > 1e-5) {
+          const t1 = (-hz - u0z) / kz;
+          const t2 = (hz - u0z) / kz;
+          latEnter = Math.max(latEnter, Math.min(t1, t2));
+          latExit = Math.min(latExit, Math.max(t1, t2));
+        } else if (Math.abs(u0z) >= hz) {
+          continue;
+        }
+        if (latEnter >= latExit) continue;
+
+        // Soft air cushion & near-miss detection right outside side walls
+        const gapLeft = latEnter - witch.localX;
+        const gapRight = witch.localX - latExit;
+        if (gapLeft >= 0 || gapRight >= 0) {
+          if (gapLeft >= 0 && gapLeft < 0.45 && witch.vx > 0) witch.vx *= Math.exp(-12.0 * dt);
+          if (gapRight >= 0 && gapRight < 0.45 && witch.vx < 0) witch.vx *= Math.exp(-12.0 * dt);
+          if (!bld.nearMissed && ((gapLeft >= 0 && gapLeft < 1.55) || (gapRight >= 0 && gapRight < 1.55))) {
+            bld.nearMissed = true;
+            callbacks.onBuildingNearMiss?.();
+          }
+          continue;
+        }
+
+        // Inside `[latEnter, latExit]`: determine penetrated wall face & outward normal
+        const penX = hx - ax;
+        const penZ = hz - az;
+        let nx, nz, pen;
+        if (penX <= penZ) {
+          const sgn = ux >= 0 ? 1 : -1;
+          nx = part.axX * sgn; nz = part.axZ * sgn; pen = penX;
+        } else {
+          const sgn = uz >= 0 ? 1 : -1;
+          nx = part.azX * sgn; nz = part.azZ * sgn; pen = penZ;
+        }
+        const nAlong = nx * T.x + nz * T.z;
+        const distToLeft = witch.localX - latEnter;
+        const distToRight = latExit - witch.localX;
+
+        const canExitLeft = latEnter >= -maxX + 0.35;
+        const canExitRight = latExit <= maxX - 0.35;
+        let exitX;
+        if (canExitLeft && canExitRight) exitX = distToLeft <= distToRight ? latEnter : latExit;
+        else if (canExitLeft) exitX = latEnter;
+        else if (canExitRight) exitX = latExit;
+        else exitX = Math.abs(latEnter) < Math.abs(latExit) ? latEnter : latExit;
+
+        if (part.isBridge) {
+          // Overhead bridge front impact: deduct shield (unless boosting) & guide cleanly under arch or over bridge roof
+          if (witch.boostTimer > 0 || witch.overloadTimer > 0) {
+            if (!bld.nearMissed) { bld.nearMissed = true; callbacks.onBuildingBoostGraze?.(); }
+          } else if (!bld.hit) {
+            bld.hit = true;
+            callbacks.onBuildingHit?.();
+          }
+          const midBridgeY = 0.5 * (part.minY + part.peakY);
+          if (wy < midBridgeY) {
+            wy = part.minY - PAD_HEAD;
+            witch.vy = Math.min(witch.vy, -3.5);
+          } else {
+            wy = part.peakY + PAD_ROOF;
+            witch.vy = Math.max(witch.vy, 7.5);
+          }
+          witch.localY = THREE.MathUtils.clamp(wy - terrainY - bob, minY, maxY + 1.5);
+          worldPos.y = terrainY + witch.localY + bob;
+          wy = worldPos.y;
+          continue;
+        }
+
+        const isHeadOnWall = nAlong < -0.48 && Math.min(distToLeft, distToRight) > 0.55;
+        if (isHeadOnWall) {
+          if (witch.boostTimer > 0 || witch.overloadTimer > 0) {
+            if (!bld.nearMissed) { bld.nearMissed = true; callbacks.onBuildingBoostGraze?.(); }
+          } else if (!bld.hit) {
+            bld.hit = true;
+            callbacks.onBuildingHit?.();
+          }
+
+          // Hold `routeS` flush at the front facade while smoothly glancing toward the open street corner or low eave!
+          const needPull = (pen + 0.03) / Math.max(0.5, -nAlong);
+          if (needPull > 0 && remainingPullBack > 0) {
+            const stepBack = Math.min(needPull, remainingPullBack);
+            this.routeS -= stepBack;
+            remainingPullBack -= stepBack;
+            const nf = this.getFrameAtS(this.routeS);
+            routeFrame.point.copy(nf.point);
+            routeFrame.tangent.copy(nf.tangent);
+            routeFrame.right.copy(nf.right);
+            routeFrame.curvatureX = nf.curvatureX;
+          }
+
+          const roofJump = (part.eaveY + PAD_ROOF) - wy;
+          if (canVaultRoof && roofJump > 0 && roofJump < 1.85) {
+            witch.vy = Math.max(witch.vy, 13.5);
+            wy += Math.min(roofJump, 14.0 * dt);
+            witch.localY = THREE.MathUtils.clamp(wy - terrainY - bob, minY, maxY + 1.5);
+          } else {
+            const slideDir = exitX < witch.localX ? -1 : 1;
+            witch.vx = slideDir * Math.max(Math.abs(witch.vx), 21.5);
+            const nextX = witch.localX + witch.vx * dt;
+            witch.localX = slideDir < 0 ? Math.max(exitX - 0.03, nextX) : Math.min(exitX + 0.03, nextX);
+            witch.vy = Math.max(witch.vy, 3.8);
+          }
+
+          // Recompute worldPos after holdback + slide; guarantee zero residual interior penetration
+          const nxWorld = routeFrame.point.x + routeFrame.right.x * witch.localX;
+          const nzWorld = routeFrame.point.z + routeFrame.right.z * witch.localX;
+          const rx2 = nxWorld - part.pcx;
+          const rz2 = nzWorld - part.pcz;
+          const ux2 = rx2 * part.axX + rz2 * part.axZ;
+          const uz2 = rx2 * part.azX + rz2 * part.azZ;
+          if (Math.abs(ux2) < hx - 0.02 && Math.abs(uz2) < hz - 0.02 && wy < part.eaveY - 1.0) {
+            witch.localX = THREE.MathUtils.clamp(exitX, -maxX, maxX);
+          }
+        } else {
+          // Side-wall or corner brush: smooth zero-damage slide along the outer wall!
+          witch.localX = THREE.MathUtils.clamp(exitX, -maxX, maxX);
+          const midLat = 0.5 * (latEnter + latExit);
+          const outSign = exitX <= midLat ? -1 : 1;
+          if (witch.vx * outSign < 0) witch.vx = 0;
+          if (!bld.nearMissed) {
+            bld.nearMissed = true;
+            callbacks.onBuildingNearMiss?.();
+          }
+        }
+
+        // Sync worldXZ & terrainY immediately after any lateral/along adjustment
+        worldPos.x = routeFrame.point.x + routeFrame.right.x * witch.localX;
+        worldPos.z = routeFrame.point.z + routeFrame.right.z * witch.localX;
+        terrainY = this.surfaceHeightAt(worldPos.x, worldPos.z);
+        worldPos.y = terrainY + witch.localY + bob;
+        wy = worldPos.y;
+      }
+    }
+    return terrainY;
+  }
+
+  /** Prevents the 3rd-person chase camera from ever clipping inside house roofs, walls, or overhead bridges. */
+  resolveCameraPosition(witchPos, camPos) {
+    if (!this.activeBuildings.length) return;
+    const CAM_PAD = 0.58;
+
+    for (let bi = 0; bi < this.activeBuildings.length; bi++) {
+      const bld = this.activeBuildings[bi];
+      const bdx = camPos.x - bld.x;
+      const bdz = camPos.z - bld.z;
+      if (bdx * bdx + bdz * bdz > bld.maxR2 + 36.0) continue;
+
+      for (let pi = 0; pi < bld.parts.length; pi++) {
+        const part = bld.parts[pi];
+        // Also check midpoint between witch and camera so narrow towers never occlude between them
+        const mx = 0.5 * (witchPos.x + camPos.x) - part.pcx;
+        const mz = 0.5 * (witchPos.z + camPos.z) - part.pcz;
+        const mux = mx * part.axX + mz * part.axZ;
+        const muz = mz * part.azX + mz * part.azZ;
+        if (!part.isBridge && witchPos.y < part.eaveY - 0.5 && Math.abs(mux) < part.wallHx + 0.3 && Math.abs(muz) < part.wallHz + 0.3) {
+          camPos.lerp(witchPos, 0.42);
+        }
+
+        const rx = camPos.x - part.pcx;
+        const rz = camPos.z - part.pcz;
+        const ux = rx * part.axX + rz * part.axZ;
+        const uz = rx * part.azX + rz * part.azZ;
+        const hx = part.roofHx + CAM_PAD;
+        const hz = part.roofHz + CAM_PAD;
+        if (Math.abs(ux) >= hx || Math.abs(uz) >= hz) continue;
+
+        if (part.isBridge) {
+          if (witchPos.y < part.minY) {
+            if (camPos.y > part.minY - CAM_PAD) camPos.y = part.minY - CAM_PAD;
+          } else if (camPos.y < part.peakY + CAM_PAD) {
+            camPos.y = part.peakY + CAM_PAD;
+          }
+          continue;
+        }
+
+        const roofY = this._roofSurfaceY(part, ux, uz);
+        if (camPos.y < roofY + CAM_PAD) {
+          if (witchPos.y >= part.eaveY - 1.6) {
+            camPos.y = roofY + CAM_PAD;
+          } else {
+            const penX = hx - Math.abs(ux);
+            const penZ = hz - Math.abs(uz);
+            if (penX <= penZ) {
+              const s = ux >= 0 ? 1 : -1;
+              camPos.x += part.axX * s * penX;
+              camPos.z += part.axZ * s * penX;
+            } else {
+              const s = uz >= 0 ? 1 : -1;
+              camPos.x += part.azX * s * penZ;
+              camPos.z += part.azZ * s * penZ;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  _addWindmill(group, x, y, z, yaw, scale, windmills, buildings = null) {
     const up = new V3(0, 1, 0);
     const quat = new THREE.Quaternion().setFromAxisAngle(up, yaw);
     const mat4 = new THREE.Matrix4();
@@ -2189,6 +2624,9 @@ export class InfinitePaintedWorld {
 
     group.add(tower, sails);
     windmills.push({ sailsMesh: sails, baseQuat: quat, angle: (x + z) * 0.1, geos: [tGeo, sGeo] });
+    if (buildings) {
+      buildings.push({ x, y, z, turn: yaw, scale, shape: 'millTower', skipBatch: true });
+    }
   }
 
   _disposeChunk(idx) {
@@ -2304,8 +2742,15 @@ export class InfinitePaintedWorld {
     this._refreshFarHorizonWoods(0, 0);
 
     // Spawn 3D scenery chunks for segments -2..12 (~430m ahead!)
+    this.activeBuildings.length = 0;
     for (const seg of this.segments) {
-      if (seg.idx >= -2 && seg.idx <= 12) this._spawnChunkForSegment(seg);
+      if (seg.idx >= -2 && seg.idx <= 12) {
+        this._spawnChunkForSegment(seg);
+        if (seg.idx <= 2) {
+          const ch = this.chunks.get(seg.idx);
+          if (ch?.buildingColliders?.length) this.activeBuildings.push(...ch.buildingColliders);
+        }
+      }
     }
   }
 
@@ -2540,7 +2985,8 @@ export class InfinitePaintedWorld {
   }
 
   update(dt, time, forwardSpeed, seasonId, timeOfDayId, weatherId, witch, callbacks = {}) {
-    this.routeS += forwardSpeed * dt;
+    const forwardStep = forwardSpeed * dt;
+    this.routeS += forwardStep;
     const curSegIdx = Math.floor(this.routeS / SEG_LEN);
 
     // 1. Keep route generated 36 segments (~1,296m) ahead so every lake & biome is registered BEFORE toroidal baking!
@@ -2581,6 +3027,7 @@ export class InfinitePaintedWorld {
     const activeCollectibles = [];
     const activeObstacles = [];
     const activeGates = [];
+    this.activeBuildings.length = 0;
 
     for (let idx = curSegIdx - 2; idx <= curSegIdx + 12; idx++) {
       const ch = this.chunks.get(idx);
@@ -2598,6 +3045,7 @@ export class InfinitePaintedWorld {
         }
         activeObstacles.push(...ch.obstacles);
         activeGates.push(...ch.turnGates);
+        if (ch.buildingColliders.length) this.activeBuildings.push(...ch.buildingColliders);
       }
     }
 
@@ -2616,6 +3064,8 @@ export class InfinitePaintedWorld {
       iceSlip: seasonId === 'winter',
       lanternIntensity: (timeOfDayId === 'night' || weatherId === 'thunderstorm' || weatherId === 'sandstorm') ? 1.0 : 0.0,
       shadowVisibility: timeOfDayId === 'night' ? 0.22 : (weatherId === 'thunderstorm' ? 0.35 : 1.0),
+      resolveBuildingCollision: (wInst, wPos, tY, bob, rFrame, cDt) =>
+        this.resolveWitchBuildings(wInst, wPos, tY, bob, rFrame, forwardStep, cDt, callbacks),
     };
 
     if (weatherId === 'sandstorm') {

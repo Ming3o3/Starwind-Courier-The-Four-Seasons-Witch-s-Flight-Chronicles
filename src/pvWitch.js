@@ -130,7 +130,7 @@ export class PaintedWitchController {
 
     this.maxX = 14.0;
     this.minY = 0.85;
-    this.maxY = 16.5;
+    this.maxY = 17.5;
 
     this.roll = 0;
     this.pitch = 0;
@@ -468,15 +468,20 @@ export class PaintedWitchController {
     this.currentSpeed = THREE.MathUtils.lerp(this.currentSpeed, targetSpeed, 5.0 * clampedDt);
 
     // Position relative to real undulating terrain (or mirror-lake water surface) under her!
+    const bob = Math.sin(time * 3.2) * 0.06;
     const worldXZ = this._tmpVecA.copy(routeFrame.point).addScaledVector(routeFrame.right, this.localX);
     const groundY = this.field.heightAt(worldXZ.x, worldXZ.z);
     const surfaceY = envModifiers.surfaceHeightAt ? envModifiers.surfaceHeightAt(worldXZ.x, worldXZ.z) : groundY;
-    const terrainY = Math.max(groundY, surfaceY);
+    let terrainY = Math.max(groundY, surfaceY);
     const worldPos = this._tmpWorldPos.set(
       worldXZ.x,
-      terrainY + this.localY + Math.sin(time * 3.2) * 0.06,
+      terrainY + this.localY + bob,
       worldXZ.z
     );
+
+    if (envModifiers.resolveBuildingCollision) {
+      terrainY = envModifiers.resolveBuildingCollision(this, worldPos, terrainY, bob, routeFrame, clampedDt);
+    }
 
     this.worldVel.subVectors(worldPos, this.prevWorldPos).divideScalar(Math.max(clampedDt, 0.001));
     this.prevWorldPos.copy(worldPos);
