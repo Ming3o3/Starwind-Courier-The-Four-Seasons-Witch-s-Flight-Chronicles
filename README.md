@@ -6,6 +6,7 @@
 ![WebGL 2](https://img.shields.io/badge/WebGL-2.0-4a8fd9?style=flat-square)
 ![Three.js](https://img.shields.io/badge/Three.js-0.169-2b5f9e?style=flat-square)
 ![ES Modules](https://img.shields.io/badge/Build-Zero--Bundler%20ESM-5aa882?style=flat-square)
+![Android APK](https://img.shields.io/badge/Android-APK%208.0%2B-3ddc84?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/License-MIT-e0a84b?style=flat-square)
 
 ![剧场版开场海报页](./docs/screenshots/title-poster.png)
@@ -39,6 +40,16 @@
 | ![澄镜群湖细雨双虹](./docs/screenshots/lakes-rain-rainbow.png) | ![牧风花海谷分叉落雷](./docs/screenshots/meadow-thunderstorm.png) |
 | **秋枫层林 · 黄昏漫天黄砂薄雾** | **秋夜星空 · S 形接天龙卷与提灯暖光** |
 | ![秋枫黄昏黄砂](./docs/screenshots/autumn-dusk-sandstorm.png) | ![星夜秋枫巨型龙卷](./docs/screenshots/night-autumn-tornado.png) |
+
+### 三、安卓手机端实机画面（传感器横屏沉浸全屏与双拇指触控）
+
+| 安卓横屏开场海报页 · 实时 3D 水粉草海背景 | 牧风花海谷 · 夏日苍翠晴风与右侧冲刺触控键 |
+| :---: | :---: |
+| ![安卓端开场海报页](./docs/androidscreenshots/android-title-poster.jpg) | ![安卓端夏日牧风花海谷](./docs/androidscreenshots/android-summer-meadow.jpg) |
+| **森罗古木幽谷 · 春樱黄昏分叉落雷** | **森罗古木幽谷 · 秋枫朝雾漫天黄砂** |
+| ![安卓端春樱黄昏分叉落雷](./docs/androidscreenshots/android-spring-thunderstorm.jpg) | ![安卓端秋枫朝雾黄砂](./docs/androidscreenshots/android-autumn-sandstorm.jpg) |
+| **牧风花海谷 · 冬日晴雪与天际细雨虹** | **澄镜花畔群湖 · 秋夜星河龙卷与防风提灯** |
+| ![安卓端冬日晴雪细雨虹](./docs/androidscreenshots/android-winter-snow-rain.jpg) | ![安卓端星夜镜湖龙卷风](./docs/androidscreenshots/android-night-lake-tornado.jpg) |
 
 ---
 
@@ -147,30 +158,41 @@ npm install
 
 ```text
 魔女扫帚游戏/
-├── index.html                           # 页面入口、矢量纹章与纯中文薄雾 HUD 结构
-├── package.json                         # 项目配置、Three.js 依赖与一键本地启动脚本
-├── LICENSE                              # MIT 开源许可证
+├── index.html                               # 页面入口、矢量纹章与纯中文薄雾 HUD 结构
+├── package.json                             # 项目配置、依赖管理与一键启动 / APK 打包脚本
+├── capacitor.config.json                    # Capacitor 6 安卓混合应用配置
+├── 星风信使-四季魔女飞行录.apk              # 已签名可直接安装的 Android 实机安装包
+├── LICENSE                                  # MIT 开源许可证
+├── android/                                 # Capacitor Android 原生工程（沉浸全屏与挖孔适配）
+├── scripts/                                 # Web 降级打包（Chrome 75+）与 APK 自动签名脚本
 ├── docs/
-│   └── screenshots/                     # 10 张高清实机画面截图
-│       ├── title-poster.png             # 剧场版开场海报页
-│       ├── meadow-spring-dawn.png       # 牧风花海谷 · 春樱朝雾
-│       ├── forest-spring-sakura.png     # 森罗古木幽谷 · 春樱晴昼
-│       ├── town-summer-dusk.png         # 科里科红顶镇 · 夏暮晴风
-│       ├── lakes-rain-rainbow.png       # 澄镜花畔群湖 · 细雨双虹
-│       ├── meadow-thunderstorm.png      # 牧风花海谷 · 分叉落雷
-│       ├── autumn-dusk-sandstorm.png    # 森罗古木幽谷 · 秋暮黄砂
-│       ├── night-autumn-tornado.png     # 牧风花海谷 · 星夜龙卷
-│       ├── winter-snow-valley.png       # 牧风花海谷 · 冬日晴雪
-│       └── canyon-winter-starlight.png  # 暮金巨石峡谷 · 冬夜星河
+│   ├── screenshots/                         # 10 张桌面端高清实机画面截图
+│   │   ├── title-poster.png                 # 剧场版开场海报页
+│   │   ├── meadow-spring-dawn.png           # 牧风花海谷 · 春樱朝雾
+│   │   ├── forest-spring-sakura.png         # 森罗古木幽谷 · 春樱晴昼
+│   │   ├── town-summer-dusk.png             # 科里科红顶镇 · 夏暮晴风
+│   │   ├── lakes-rain-rainbow.png           # 澄镜花畔群湖 · 细雨双虹
+│   │   ├── meadow-thunderstorm.png          # 牧风花海谷 · 分叉落雷
+│   │   ├── autumn-dusk-sandstorm.png        # 森罗古木幽谷 · 秋暮黄砂
+│   │   ├── night-autumn-tornado.png         # 牧风花海谷 · 星夜龙卷
+│   │   ├── winter-snow-valley.png           # 牧风花海谷 · 冬日晴雪
+│   │   └── canyon-winter-starlight.png      # 暮金巨石峡谷 · 冬夜星河
+│   └── androidscreenshots/                  # 6 张安卓手机端超宽横屏实机画面截图
+│       ├── android-title-poster.jpg         # 安卓端 · 横屏沉浸开场海报页
+│       ├── android-summer-meadow.jpg        # 安卓端 · 牧风花海谷夏日晴风与触控 HUD
+│       ├── android-spring-thunderstorm.jpg  # 安卓端 · 森罗古木幽谷春樱分叉落雷
+│       ├── android-autumn-sandstorm.jpg     # 安卓端 · 森罗古木幽谷秋枫朝雾黄砂
+│       ├── android-winter-snow-rain.jpg     # 安卓端 · 牧风花海谷冬日晴雪细雨虹
+│       └── android-night-lake-tornado.jpg   # 安卓端 · 澄镜花畔群湖星夜龙卷与提灯
 └── src/
-    ├── main.js                          # 主循环、追尾相机、天象手账与折叠交互
-    ├── pvWitch.js                       # 赛璐璐手绘魔女、扫帚、黑猫、提灯与物理斗篷
-    ├── infiniteWorld.js                 # 无尽航线、五境 160m 渐变、镜湖、落雷与龙卷风
-    ├── audioEngine.js                   # Web Audio API 动态配乐与环境音效引擎
-    ├── style.css                        # 清透薄雾无框 UI 与明朝/宋体排版样式
+    ├── main.js                              # 主循环、追尾相机、天象手账、折叠与触控摇杆交互
+    ├── pvWitch.js                           # 赛璐璐手绘魔女、扫帚、黑猫、提灯与物理斗篷
+    ├── infiniteWorld.js                     # 无尽航线、五境 160m 渐变、镜湖、落雷与龙卷风
+    ├── audioEngine.js                       # Web Audio API 动态配乐与环境音效引擎
+    ├── style.css                            # 清透薄雾无框 UI、安全区内边距与明朝/宋体排版样式
     └── pv/
-        ├── lib/                         # 手绘草海核心渲染库（草叶、野花、地面、水粉后处理）
-        └── valley/                      # 积雨云烘焙、远山画布、天光雾气、树木与村落生成
+        ├── lib/                             # 手绘草海核心渲染库（草叶视锥剔除、野花、水粉后处理）
+        └── valley/                          # 积雨云烘焙、远山画布、天光雾气、无闪烁树木与村落生成
 ```
 
 ---
