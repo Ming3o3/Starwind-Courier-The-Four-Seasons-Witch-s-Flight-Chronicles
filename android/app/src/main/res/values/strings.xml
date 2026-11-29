@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">星风信使</string>
+    <string name="title_activity_main">星风信使</string>
+    <string name="package_name">com.ming.ghibliwitchflight</string>
+    <string name="custom_url_scheme">com.ming.ghibliwitchflight</string>
+</resources>

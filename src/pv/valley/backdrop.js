@@ -488,7 +488,14 @@ export function createBackdrop(renderer, hero, side, { width = 8192, ground = 40
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.ClampToEdgeWrapping;
   }
-  const heights = new THREE.WebGLRenderTarget(ground, ground, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, generateMipmaps: false });
+  const gl = renderer.getContext();
+  const canHalfFloat = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  const heights = new THREE.WebGLRenderTarget(ground, ground, {
+    type: canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    format: THREE.RGBAFormat,
+    depthBuffer: false,
+    generateMipmaps: false,
+  });
   heights.texture.minFilter = heights.texture.magFilter = THREE.LinearFilter;
   heights.texture.wrapS = heights.texture.wrapT = THREE.ClampToEdgeWrapping;
 

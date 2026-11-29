@@ -61,9 +61,21 @@ function createLeafTexture() {
   g.fillStyle = '#000';
   g.fillRect(0, 0, size, size);
   const random = mulberry(77);
+
+  // Cohesive central gouache foliage cluster so mipmaps stay solid & plush without sub-pixel sparkle!
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * TAU + random() * 0.4;
+    const d = random() * 44;
+    const r = 34 + random() * 20;
+    g.fillStyle = `rgb(${145 + Math.floor(random() * 95)},255,0)`;
+    g.beginPath();
+    g.arc(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, r, 0, TAU);
+    g.fill();
+  }
+
   const leaf = (x, y, angle, len) => {
-    const wid = len * (0.34 + random() * 0.16);
-    g.fillStyle = `rgb(${130 + Math.floor(random() * 125)},255,0)`;
+    const wid = len * (0.44 + random() * 0.18);
+    g.fillStyle = `rgb(${135 + Math.floor(random() * 120)},255,0)`;
     g.save();
     g.translate(x, y);
     g.rotate(angle);
@@ -74,13 +86,10 @@ function createLeafTexture() {
     g.fill();
     g.restore();
   };
-  for (let i = 0; i < 30; i++) {
-    const a = (i / 30) * TAU * 2 + random() * 0.6;
-    const d = 22 + random() * 78;
-    leaf(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, a + (random() - 0.5) * 1.5, 26 + random() * 22);
-  }
-  for (let i = 0; i < 8; i++) {
-    leaf(128 + (random() - 0.5) * 60, 128 + (random() - 0.5) * 60, random() * TAU, 28 + random() * 18);
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * TAU * 2 + random() * 0.5;
+    const d = 30 + random() * 68;
+    leaf(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, a + (random() - 0.5) * 1.1, 36 + random() * 24);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.generateMipmaps = true;
@@ -236,7 +245,7 @@ function growTreeGeometry(seed, o) {
   return { wood, leaves, core, crown: o.crown, crownY, height: o.trunk + o.rise };
 }
 
-function createTreeMaterials(field) {
+function createTreeMaterials(field, isMobile = false) {
   const leafTex = createLeafTexture();
   const leafVertex = /* glsl */ `
     ${COMMON}
@@ -255,7 +264,7 @@ function createTreeMaterials(field) {
       float high = smoothstep(1.0, 9.0, aRand.w);
       float sway = sin(uTime * (0.9 + 0.5 * aRand.y) + aRand.y * 37.0);
       w.xz += uWind.xy * (U * (0.012 + 0.05 * gust) + sway * 0.012 * U) * high;
-      w.xyz += vBall * sin(uTime * (2.6 + 2.0 * aRand.x) + aRand.x * 61.0) * 0.006 * U * (0.4 + gust);
+      w.xyz += vBall * sin(uTime * (2.6 + 2.0 * aRand.x) + aRand.x * 61.0) * 0.004 * U * (0.4 + gust);
       vWorld = w.xyz;
       vUv = uv;
       vRand = aRand.xyz;
@@ -266,6 +275,7 @@ function createTreeMaterials(field) {
     ${COMMON}
     layout(location = 0) out vec4 outC;
     uniform sampler2D tLeaf;
+    uniform float uUseA2C;
     in vec2 vUv;
     in vec3 vWorld;
     in vec3 vBall;
@@ -273,15 +283,20 @@ function createTreeMaterials(field) {
     void main() {
       float dist = distance(vWorld, uCamPos);
       vec4 leaf = texture(tLeaf, vUv);
-      float a = leaf.g;
-      float cut = mix(0.5, 0.16, smoothstep(20.0, 100.0, dist));
-      a = clamp((a - cut) / max(fwidth(a), 1e-4) + 0.5, 0.0, 1.0);
-      if (a < 0.04) discard;
+      float cut = mix(0.44, 0.22, smoothstep(16.0, 90.0, dist));
+      float outAlpha = 0.5;
+      if (uUseA2C > 0.5) {
+        float a = clamp((leaf.g - cut) / max(fwidth(leaf.g), 1e-4) + 0.5, 0.0, 1.0);
+        if (a < 0.28) discard;
+        outAlpha = a;
+      } else {
+        if (leaf.g < cut) discard;
+      }
       vec3 N = normalize(vBall);
       vec3 V = normalize(uCamPos - vWorld);
       float tone = dot(N, uSunDir) * 0.5 + 0.5;
-      float fine = mix(1.0, 0.25, smoothstep(14.0, 90.0, dist));
-      tone = tone * mix(0.5, 1.0, vRand.z) + ((vRand.x - 0.5) * 0.36 + (leaf.r / max(leaf.g, 0.05) - 0.75) * 0.5) * fine;
+      float fine = 1.0 - smoothstep(12.0, 46.0, dist);
+      tone = tone * mix(0.5, 1.0, vRand.z) + ((vRand.x - 0.5) * 0.34 + (leaf.r / max(leaf.g, 0.1) - 0.75) * 0.38) * fine;
       vec3 col = mix(vec3(0.014, 0.1, 0.1), vec3(0.035, 0.2, 0.12), smoothstep(0.3, 0.42, tone));
       col = mix(col, vec3(0.1, 0.36, 0.12), smoothstep(0.56, 0.68, tone));
       col = mix(col, vec3(0.3, 0.56, 0.15), smoothstep(0.84, 0.92, tone));
@@ -310,7 +325,8 @@ function createTreeMaterials(field) {
       vec3 light = uSkyColor * 0.9 + uSunColor * (0.2 + 0.16 * smoothstep(0.5, 0.9, tone)) * mix(0.45, 1.0, clamp((cloud - 0.5) * 2.0, 0.0, 1.0));
       float through = pow(max(dot(-V, uSunDir), 0.0), 2.0);
       col = col * light + vec3(0.3, 0.5, 0.05) * uSunColor * through * (0.05 + 0.24 * vRand.x * vRand.x);
-      outC = vec4(applyFog(col, vWorld), a);
+      // outAlpha >= 0.28 always avoids frame.js's < 0.23 cel-ink outline band (eliminates black speckle flicker!)
+      outC = vec4(applyFog(col, vWorld), outAlpha);
     }
   `;
   const coreFragment = /* glsl */ `
@@ -320,16 +336,14 @@ function createTreeMaterials(field) {
     in vec3 vWorld;
     in vec3 vBall;
     in vec3 vRand;
-    uniform sampler2D tLeaf;
     void main() {
+      float dist = distance(vWorld, uCamPos);
       vec3 N = normalize(vBall);
-      vec3 w = abs(N);
-      vec2 uv = w.y > max(w.x, w.z) ? N.xz : w.x > w.z ? N.zy : N.xy;
-      if (texture(tLeaf, uv * 2.3 + vRand.y * 7.0).g < 0.4) discard;
       if (!gl_FrontFacing) N = -N;
-      float n = texture(tNoise, vWorld.xz * 0.9 + vWorld.y * 0.37).r;
+      float fine = 1.0 - smoothstep(10.0, 36.0, dist);
+      float n = mix(0.5, texture(tNoise, vWorld.xz * 0.45 + vWorld.y * 0.22).r, fine);
       float tone = dot(N, uSunDir) * 0.5 + 0.5;
-      tone = tone * mix(0.5, 1.0, vRand.z) + (n - 0.5) * 0.36 - 0.04;
+      tone = tone * mix(0.5, 1.0, vRand.z) + (n - 0.5) * 0.28 - 0.04;
       vec3 col = mix(vec3(0.014, 0.1, 0.1), vec3(0.035, 0.19, 0.115), smoothstep(0.3, 0.42, tone));
       col = mix(col, vec3(0.09, 0.33, 0.11), smoothstep(0.58, 0.7, tone));
       float treeVar = fract(vRand.y * 17.31);
@@ -348,7 +362,7 @@ function createTreeMaterials(field) {
       }
       float cloud = cloudAt(vWorld.xz + uSunDir.xz * 30.0);
       col *= uSkyColor * 0.9 + uSunColor * (0.2 + 0.14 * smoothstep(0.5, 0.9, tone)) * mix(0.45, 1.0, clamp((cloud - 0.5) * 2.0, 0.0, 1.0));
-      outC = vec4(applyFog(col, vWorld), 1.0);
+      outC = vec4(applyFog(col, vWorld), 0.5);
     }
   `;
   const woodVertex = /* glsl */ `
@@ -390,16 +404,19 @@ function createTreeMaterials(field) {
     glslVersion: THREE.GLSL3,
     vertexShader: leafVertex,
     fragmentShader: leafFragment,
-    uniforms: { ...field.uniforms, tLeaf: { value: leafTex } },
+    uniforms: { ...field.uniforms, tLeaf: { value: leafTex }, uUseA2C: { value: isMobile ? 0.0 : 1.0 } },
     side: THREE.DoubleSide,
-    alphaToCoverage: true,
+    alphaToCoverage: !isMobile,
   });
   const coreMat = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     vertexShader: leafVertex,
     fragmentShader: coreFragment,
-    uniforms: { ...field.uniforms, tLeaf: { value: leafTex } },
+    uniforms: { ...field.uniforms },
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
   });
   const woodMat = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
@@ -802,23 +819,26 @@ const REGION_SEGS = 14;       // 14 * 36m = 504m per scene with 160m smooth cros
 const GRID_CELL = 64.0;       // 64m spatial hash cell for O(1) heightAt & paintAt queries!
 
 export class InfinitePaintedWorld {
-  constructor(field, sky, scene) {
+  constructor(field, sky, scene, { isMobile = false } = {}) {
     this.field = field;
     this.sky = sky;
     this.scene = scene;
+    this.isMobile = isMobile;
 
     this.group = new THREE.Group();
     scene.add(this.group);
 
-    // Shared GPU art assets
-    this.treeMats = createTreeMaterials(field);
+    // Shared GPU art assets (mobile scales leaf card count by 0.62x with 1.18x larger brush dabs -> identical canopy volume, -38% overdraw!)
+    const cMul = isMobile ? 0.62 : 1.0;
+    const sMul = isMobile ? 1.18 : 1.0;
+    this.treeMats = createTreeMaterials(field, isMobile);
     this.treeKinds = [
-      growTreeGeometry(11, { trunk: 3.5, girth: 0.90, crown: 11.2, rise: 12.2, limbs: 6, clump: 2.6, fill: 22, cards: 68, spray: 1.08 }),
-      growTreeGeometry(23, { trunk: 2.6, girth: 0.42, crown: 5.6, rise: 8.2, limbs: 4, clump: 1.9, fill: 9, cards: 42, spray: 1.15 }),
-      growTreeGeometry(37, { trunk: 3.3, girth: 0.36, crown: 4.6, rise: 9.6, limbs: 4, clump: 1.7, fill: 10, cards: 42, spray: 1.10 }),
-      growTreeGeometry(51, { trunk: 2.2, girth: 0.50, crown: 6.6, rise: 7.2, limbs: 5, clump: 2.1, fill: 8, cards: 42, spray: 1.15 }),
-      growTreeGeometry(71, { trunk: 0.25, girth: 0.07, crown: 1.6, rise: 1.9, limbs: 3, clump: 0.82, fill: 7, cards: 24, spray: 0.65 }),
-      growTreeGeometry(83, { trunk: 0.20, girth: 0.06, crown: 2.2, rise: 1.5, limbs: 4, clump: 0.86, fill: 8, cards: 24, spray: 0.65 }),
+      growTreeGeometry(11, { trunk: 3.5, girth: 0.90, crown: 11.2, rise: 12.2, limbs: 6, clump: 2.6, fill: 22, cards: Math.round(68 * cMul), spray: 1.08 * sMul }),
+      growTreeGeometry(23, { trunk: 2.6, girth: 0.42, crown: 5.6, rise: 8.2, limbs: 4, clump: 1.9, fill: 9, cards: Math.round(42 * cMul), spray: 1.15 * sMul }),
+      growTreeGeometry(37, { trunk: 3.3, girth: 0.36, crown: 4.6, rise: 9.6, limbs: 4, clump: 1.7, fill: 10, cards: Math.round(42 * cMul), spray: 1.10 * sMul }),
+      growTreeGeometry(51, { trunk: 2.2, girth: 0.50, crown: 6.6, rise: 7.2, limbs: 5, clump: 2.1, fill: 8, cards: Math.round(42 * cMul), spray: 1.15 * sMul }),
+      growTreeGeometry(71, { trunk: 0.25, girth: 0.07, crown: 1.6, rise: 1.9, limbs: 3, clump: 0.82, fill: 7, cards: Math.round(24 * cMul), spray: 0.65 * sMul }),
+      growTreeGeometry(83, { trunk: 0.20, girth: 0.06, crown: 2.2, rise: 1.5, limbs: 4, clump: 0.86, fill: 8, cards: Math.round(24 * cMul), spray: 0.65 * sMul }),
     ];
     this.stoneMat = createStoneMaterial(field);
     this.stoneGeos = [createStoneGeometry(11), createStoneGeometry(28), createStoneGeometry(45)];
@@ -947,8 +967,8 @@ export class InfinitePaintedWorld {
   }
 
   _buildFarHorizonWoods() {
-    // 1,600 painted forest billboards scattered 540m..2500m around the camera, moving smoothly ahead with the Witch!
-    const COUNT = 1600;
+    // Painted forest billboards scattered 540m..2500m around the camera, moving smoothly ahead with the Witch!
+    const COUNT = this.isMobile ? 900 : 1600;
     this.farCount = COUNT;
     this.farAt = new Float32Array(COUNT * 3);
     this.farDim = new Float32Array(COUNT * 2);
@@ -994,6 +1014,7 @@ export class InfinitePaintedWorld {
       ${COMMON}
       layout(location = 0) out vec4 outC;
       uniform sampler2D tTrees;
+      uniform float uUseA2C;
       in vec2 vUv;
       in vec3 vWorld;
       in float vTone;
@@ -1003,8 +1024,14 @@ export class InfinitePaintedWorld {
         float dist = distance(vWorld, uCamPos);
         if (dist < 420.0) discard;
         vec4 t = texture(tTrees, vUv);
-        float a = clamp((t.a - 0.42) / max(fwidth(t.a), 1e-4) + 0.5, 0.0, 1.0) * smoothstep(420.0, 540.0, dist);
-        if (a < 0.04) discard;
+        float outAlpha = 0.5;
+        if (uUseA2C > 0.5) {
+          float a = clamp((t.a - 0.42) / max(fwidth(t.a), 1e-4) + 0.5, 0.0, 1.0) * smoothstep(420.0, 540.0, dist);
+          if (a < 0.28) discard;
+          outAlpha = a;
+        } else {
+          if (t.a < 0.42) discard;
+        }
         float fir = step(vKind, 1.5);
         vec3 shade = mix(vec3(0.02, 0.13, 0.11), vec3(0.016, 0.11, 0.11), fir);
         vec3 half_ = mix(vec3(0.055, 0.26, 0.12), vec3(0.035, 0.2, 0.12), fir);
@@ -1030,16 +1057,16 @@ export class InfinitePaintedWorld {
         col *= (0.8 + 0.4 * vTone) * mix(0.8, 1.2, smoothstep(0.1, 0.9, vUv.y));
         float cloud = cloudAt(vWorld.xz);
         col *= uSkyColor * 0.5 + dot(uSkyColor, vec3(0.22)) + uSunColor * (0.2 + 0.16 * smoothstep(0.5, 0.8, form)) * mix(0.4, 1.0, clamp((cloud - 0.5) * 2.0, 0.0, 1.0));
-        outC = vec4(mix(col, applyFog(col, vWorld), 0.55), a);
+        outC = vec4(mix(col, applyFog(col, vWorld), 0.55), outAlpha);
       }
     `;
     const mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: treeVert,
       fragmentShader: treeFrag,
-      uniforms: { ...this.field.uniforms, tTrees: { value: createFarTreeAtlas() } },
+      uniforms: { ...this.field.uniforms, tTrees: { value: createFarTreeAtlas() }, uUseA2C: { value: this.isMobile ? 0.0 : 1.0 } },
       side: THREE.DoubleSide,
-      alphaToCoverage: true,
+      alphaToCoverage: !this.isMobile,
     });
     this.farWoodsMesh = new THREE.Mesh(quad, mat);
     this.farWoodsMesh.frustumCulled = false;
@@ -1089,7 +1116,7 @@ export class InfinitePaintedWorld {
   }
 
   _buildWeatherMeshes() {
-    const count = 1400;
+    const count = this.isMobile ? 750 : 1400;
     const seeds = new Float32Array(count * 4);
     for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
     const wGeo = new THREE.InstancedBufferGeometry();

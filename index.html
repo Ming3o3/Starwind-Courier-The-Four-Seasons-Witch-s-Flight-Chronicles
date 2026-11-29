@@ -2,9 +2,25 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e3658" />
   <title>星风信使 · 四季魔女飞行录</title>
   <link rel="stylesheet" href="./src/style.css" />
+  <script>
+    window.addEventListener('error', function (e) {
+      var el = document.getElementById('btn-start-label');
+      if (el && document.body && document.body.classList.contains('state-title')) {
+        el.textContent = '启动异常: ' + (e.message || '脚本错误');
+      }
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var el = document.getElementById('btn-start-label');
+      if (el && document.body && document.body.classList.contains('state-title')) {
+        var r = e.reason;
+        el.textContent = '渲染初始化异常: ' + (r && r.message ? r.message : String(r));
+      }
+    });
+  </script>
   <script type="importmap">
     {
       "imports": {
@@ -13,12 +29,34 @@
     }
   </script>
 </head>
-<body>
+<body class="state-title">
   <canvas id="game-canvas"></canvas>
   <div id="atmosphere-overlay"></div>
   <div id="lightning-flash"></div>
   <div id="speed-lines"></div>
   <div id="touch-zone"></div>
+
+  <!-- 移动端左拇指浮动星盘摇杆反馈与右拇指流光冲刺按键 -->
+  <div id="touch-joystick" class="touch-joystick" aria-hidden="true">
+    <div id="touch-dot" class="touch-dot"></div>
+  </div>
+  <button id="btn-mobile-boost" class="mobile-boost-btn ready" aria-label="流光加速">
+    <span class="boost-star">✦</span>
+    <span class="boost-text">冲刺</span>
+  </button>
+
+  <!-- 浏览器竖屏访问时的柔和横屏指引层 -->
+  <div id="portrait-overlay" class="portrait-overlay" aria-hidden="true">
+    <div class="portrait-card">
+      <div class="chapter-line-row" style="justify-content:center;margin-bottom:8px;">
+        <span class="chapter-rule"></span>
+        <span class="chapter-ornament">✦</span>
+        <span class="chapter-rule"></span>
+      </div>
+      <div class="portrait-title">请 横 置 手 机</div>
+      <div class="portrait-sub">宽银幕剧场视野 · 乘风启程</div>
+    </div>
+  </div>
 
   <!-- 纯手绘风格矢量纹章 -->
   <svg width="0" height="0" style="position:absolute;visibility:hidden;" aria-hidden="true">

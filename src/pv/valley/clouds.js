@@ -382,7 +382,14 @@ export function createClouds(renderer, hero, { size = 1024, steps = 110, live = 
     info.push(new THREE.Vector4());
   }
 
-  const target = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: false });
+  const gl = renderer.getContext();
+  const canHalfFloat = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  const target = new THREE.WebGLCubeRenderTarget(size, {
+    type: canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    format: THREE.RGBAFormat,
+    depthBuffer: false,
+    generateMipmaps: false,
+  });
   target.texture.minFilter = target.texture.magFilter = THREE.LinearFilter;
   const uniforms = {
     tBillow: { value: billowTexture() },

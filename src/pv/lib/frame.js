@@ -410,7 +410,10 @@ function createParticles(field, uniforms) {
  * @param options.bloom, options.exposure the finish. Both can be changed later on the frame.
  */
 export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, bloom = 0.22, exposure = 1, flameHeight = 1.5 } = {}) {
-  const hdr = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
+  const gl = renderer.getContext();
+  const canHalfFloat = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  const rtType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  const hdr = { type: rtType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
   const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   depth.minFilter = depth.magFilter = THREE.NearestFilter;
   const rtScene = new THREE.WebGLRenderTarget(1, 1, { ...hdr, samples, depthBuffer: true, depthTexture: depth });
@@ -512,15 +515,17 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
       // Early-out immediately for already-painted pixels (sky, backdrop, houses, far plain, cel figure -> >55% of screen!)
       if (center.a < 0.6) return center.rgb;
       float away = 0.12 / max(1.0 - textureLod(tDepth, uv, 0.0).r, 1e-6);
-      int r = min(int(uPaint), 2);
+      bool fastKernel = uPaint <= 2.1;
+      int r = fastKernel ? 1 : min(int(uPaint), 2);
       if (away < 16.0 || away > 140.0) r = 1;
       if (r <= 0) return center.rgb;
+      vec2 stepTexel = fastKernel ? uPaintTexel * 1.45 : uPaintTexel;
       vec3 m[4];
       vec3 s[4];
       for (int k = 0; k < 4; k++) { m[k] = vec3(0.0); s[k] = vec3(0.0); }
       for (int j = -r; j <= r; j++) {
         for (int i = -r; i <= r; i++) {
-          vec3 c = (i == 0 && j == 0) ? center.rgb : textureLod(tHdr, uv + vec2(float(i), float(j)) * uPaintTexel, 0.0).rgb;
+          vec3 c = (i == 0 && j == 0) ? center.rgb : textureLod(tHdr, uv + vec2(float(i), float(j)) * stepTexel, 0.0).rgb;
           c = c / (1.0 + c);
           vec3 cc = c * c;
           if (i <= 0 && j <= 0) { m[0] += c; s[0] += cc; }

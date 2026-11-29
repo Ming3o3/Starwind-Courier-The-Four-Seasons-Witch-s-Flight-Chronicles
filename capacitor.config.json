@@ -1,0 +1,9 @@
+{
+  "appId": "com.ming.ghibliwitchflight",
+  "appName": "星风信使",
+  "webDir": "dist",
+  "backgroundColor": "#1e3658",
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -326,7 +326,8 @@ export function createSkyParts(renderer, { cloudSize = 1024, cloudSteps = 150, l
   const clouds = createClouds(renderer, HERO, { size: cloudSize, steps: cloudSteps, live: liveClouds });
   const afternoon = new THREE.Vector3();
   sunAt(16, afternoon);
-  const backdrop = createBackdrop(renderer, HERO, [afternoon.x, afternoon.z], { width: backdropWidth, ground: backdropWidth > 4096 ? 4096 : 2048 });
+  const groundRes = backdropWidth <= 2048 ? 1024 : (backdropWidth > 4096 ? 4096 : 2048);
+  const backdrop = createBackdrop(renderer, HERO, [afternoon.x, afternoon.z], { width: backdropWidth, ground: groundRes });
   const sunDir = new THREE.Vector3();
   const c = { fog: colour(), lit: colour(), mid: colour(), shade: colour(), under: colour() };
   const parts = {
@@ -346,7 +347,7 @@ export function createSkyParts(renderer, { cloudSize = 1024, cloudSteps = 150, l
 }
 
 export function createSky(renderer, field, { parts = null, ...options } = {}) {
-  parts ??= createSkyParts(renderer, options);
+  if (!parts) parts = createSkyParts(renderer, options);
   const { clouds, backdrop } = parts;
   const uniforms = {
     ...field.uniforms,

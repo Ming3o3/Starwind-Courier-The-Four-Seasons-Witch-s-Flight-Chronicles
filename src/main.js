@@ -46,15 +46,22 @@ async function bootPaintedValleyWitchGame() {
     await new Promise((r) => setTimeout(r, 0));
   };
 
+  const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+    || (window.matchMedia?.('(pointer: coarse)').matches && Math.max(window.innerWidth, window.innerHeight) <= 1280);
+  if (isMobileDevice) {
+    document.body.classList.add('is-mobile');
+  }
+
   const canvas = $('game-canvas');
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   } catch {
-    if (startLabel) startLabel.textContent = '当前浏览器不支持 WebGL 2';
+    if (startLabel) startLabel.textContent = '当前设备不支持 WebGL 2';
     return;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  const maxDpr = isMobileDevice ? 1.25 : 1.5;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.NoToneMapping;
 
@@ -62,6 +69,7 @@ async function bootPaintedValleyWitchGame() {
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.15, 40000);
 
   window.addEventListener('resize', () => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     renderer.setSize(window.innerWidth, window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
@@ -69,12 +77,15 @@ async function bootPaintedValleyWitchGame() {
 
   const gpuDone = () => {
     const gl = renderer.getContext();
+    if (!gl.fenceSync) return Promise.resolve();
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!sync) return Promise.resolve();
     gl.flush();
     return new Promise((done) => {
+      let tries = 0;
       const check = () => {
         const st = gl.clientWaitSync(sync, 0, 0);
-        if (st === gl.TIMEOUT_EXPIRED) return void setTimeout(check, 2);
+        if (st === gl.TIMEOUT_EXPIRED && ++tries < 200) return void setTimeout(check, 4);
         gl.deleteSync(sync);
         done();
       };
@@ -87,10 +98,10 @@ async function bootPaintedValleyWitchGame() {
   const initialHour = 15.5;
 
   const skyParts = createSkyParts(renderer, {
-    cloudSize: 1024,
-    cloudSteps: 165,
+    cloudSize: isMobileDevice ? 512 : 1024,
+    cloudSteps: isMobileDevice ? 96 : 165,
     liveClouds: false,
-    backdropWidth: 4096,
+    backdropWidth: isMobileDevice ? 2048 : 4096,
   });
 
   const skyReady = (async () => {
@@ -115,28 +126,30 @@ async function bootPaintedValleyWitchGame() {
     size: 256,
     baked: emptyBaked,
     textures: flatTextures(),
-    density: 0.86,
+    density: isMobileDevice ? 0.56 : 0.86,
     height: 0.5,
     seed: 3,
     clippings: false,
+    mobile: isMobileDevice,
   });
   scene.add(field.group);
   field.uniforms.tStrokes.value = createStrokes(renderer);
   field.uniforms.uFloor.value.set(0.6, 0.8, 0, 0);
 
   await setProgress(0.64, '正在构筑晴空航线与五境风貌');
-  const frame = createFrame(renderer, field, { samples: 4, bloom: 0.1 });
-  frame.paint = 3;
+  const defaultPaintRadius = isMobileDevice ? 2 : 3;
+  const frame = createFrame(renderer, field, { samples: isMobileDevice ? 0 : 4, bloom: 0.1 });
+  frame.paint = defaultPaintRadius;
 
   const sky = createSky(renderer, field, { parts: skyParts });
-  const fluff = createFluff(field, 280);
+  const fluff = createFluff(field, isMobileDevice ? 140 : 280);
   scene.add(sky.mesh, fluff);
 
   await setProgress(0.78, '正在堆叠夏日积雨云');
   await skyReady;
   sky.apply(initialHour, 'clear', true);
 
-  const routeWorld = new InfinitePaintedWorld(field, sky, scene);
+  const routeWorld = new InfinitePaintedWorld(field, sky, scene, { isMobile: isMobileDevice });
   sky.onSunShadowShift = (sd) => routeWorld.castAllShadows(sd);
   const witch = new PaintedWitchController(field, scene);
   const audio = new GhibliAudioEngine();
@@ -270,9 +283,29 @@ async function bootPaintedValleyWitchGame() {
   let mouseAssist = false;
   let mouseNormX = 0, mouseNormY = 0;
   let pointerActive = false, pointerSteerX = 0, pointerSteerY = 0;
+  let steerPointerId = null;
   let startPX = 0, startPY = 0;
-  let atelierFolded = false;
+  let atelierFolded = isMobileDevice;
   let controlsFolded = false;
+
+  if (atelierFolded) {
+    $('director-panel')?.classList.add('folded');
+    const fb = $('btn-fold-atelier');
+    if (fb) fb.textContent = '展开';
+  }
+
+  const pulseHaptic = (ms = 22) => {
+    try { navigator.vibrate?.(ms); } catch {}
+  };
+
+  const triggerPlayerBoost = () => {
+    if (gameState !== 'playing') return;
+    audio.init();
+    if (witch.triggerBoost()) {
+      audio.playBoostChime();
+      pulseHaptic(26);
+    }
+  };
 
   const toggleAtelier = () => {
     atelierFolded = !atelierFolded;
@@ -290,27 +323,30 @@ async function bootPaintedValleyWitchGame() {
   };
   $('btn-fold-controls')?.addEventListener('click', toggleControlsBar);
 
+  const mobileBoostBtn = $('btn-mobile-boost');
+  mobileBoostBtn?.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    triggerPlayerBoost();
+  });
+
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
     if (e.code === 'Space' && gameState === 'playing') {
       e.preventDefault();
-      if (witch.triggerBoost()) {
-        audio.playBoostChime();
-        showToast('流 光 顺 风 冲 刺');
-      }
+      triggerPlayerBoost();
     }
     if (e.code === 'Tab') {
       e.preventDefault();
       toggleAtelier();
     }
     if (e.code === 'KeyP') {
-      frame.paint = frame.paint ? 0 : 3;
+      frame.paint = frame.paint ? 0 : defaultPaintRadius;
       const btn = $('btn-paint-toggle');
       if (btn) {
         btn.textContent = frame.paint ? '水粉笔触 · 开' : '水粉笔触 · 关';
         btn.classList.toggle('active', !!frame.paint);
       }
-      showToast(frame.paint ? '已开启 Kuwahara 水粉画笔滤镜' : '已关闭水粉画笔滤镜');
     }
     if (e.code === 'KeyM') {
       mouseAssist = !mouseAssist;
@@ -330,22 +366,47 @@ async function bootPaintedValleyWitchGame() {
   });
 
   const touchZone = $('touch-zone');
-  touchZone.addEventListener('pointerdown', (e) => {
-    if (gameState !== 'playing') return;
-    pointerActive = true;
-    startPX = e.clientX;
-    startPY = e.clientY;
-  });
-  window.addEventListener('pointermove', (e) => {
-    if (!pointerActive || gameState !== 'playing') return;
-    pointerSteerX = THREE.MathUtils.clamp((e.clientX - startPX) / 95, -1.2, 1.2);
-    pointerSteerY = THREE.MathUtils.clamp(-(e.clientY - startPY) / 95, -1.2, 1.2);
-  });
-  window.addEventListener('pointerup', () => {
+  const touchJoystick = $('touch-joystick');
+  const touchDot = $('touch-dot');
+  const steerRangePx = isMobileDevice ? 64 : 95;
+
+  const endSteerPointer = (e) => {
+    if (steerPointerId !== null && e && e.pointerId !== undefined && e.pointerId !== steerPointerId) return;
     pointerActive = false;
+    steerPointerId = null;
     pointerSteerX = 0;
     pointerSteerY = 0;
+    touchJoystick?.classList.remove('active');
+    if (touchDot) touchDot.style.transform = 'translate(0px, 0px)';
+  };
+
+  touchZone.addEventListener('pointerdown', (e) => {
+    if (gameState !== 'playing' || pointerActive) return;
+    pointerActive = true;
+    steerPointerId = e.pointerId;
+    startPX = e.clientX;
+    startPY = e.clientY;
+    if (isMobileDevice && touchJoystick) {
+      touchJoystick.style.left = `${startPX}px`;
+      touchJoystick.style.top = `${startPY}px`;
+      touchJoystick.classList.add('active');
+    }
   });
+  window.addEventListener('pointermove', (e) => {
+    if (!pointerActive || gameState !== 'playing' || e.pointerId !== steerPointerId) return;
+    const rawX = e.clientX - startPX;
+    const rawY = e.clientY - startPY;
+    pointerSteerX = THREE.MathUtils.clamp(rawX / steerRangePx, -1.25, 1.25);
+    pointerSteerY = THREE.MathUtils.clamp(-rawY / steerRangePx, -1.25, 1.25);
+    if (isMobileDevice && touchDot) {
+      const dist = Math.hypot(rawX, rawY);
+      const maxR = 32;
+      const sc = dist > maxR ? maxR / dist : 1;
+      touchDot.style.transform = `translate(${(rawX * sc).toFixed(1)}px, ${(rawY * sc).toFixed(1)}px)`;
+    }
+  });
+  window.addEventListener('pointerup', endSteerPointer);
+  window.addEventListener('pointercancel', endSteerPointer);
 
   const updateAutoBtn = () => {
     const b = $('btn-auto-cycle');
@@ -405,7 +466,7 @@ async function bootPaintedValleyWitchGame() {
   });
 
   $('btn-paint-toggle').addEventListener('click', (e) => {
-    frame.paint = frame.paint ? 0 : 3;
+    frame.paint = frame.paint ? 0 : defaultPaintRadius;
     e.currentTarget.textContent = frame.paint ? '水粉笔触 · 开' : '水粉笔触 · 关';
     e.currentTarget.classList.toggle('active', !!frame.paint);
   });
@@ -440,6 +501,8 @@ async function bootPaintedValleyWitchGame() {
     snapChaseCamera(fr0);
 
     gameState = 'playing';
+    document.body.classList.remove('state-title', 'state-gameover');
+    document.body.classList.add('state-playing');
     $('title-screen').classList.add('hidden');
     $('gameover-screen').classList.add('hidden');
   };
@@ -449,6 +512,8 @@ async function bootPaintedValleyWitchGame() {
 
   const triggerGameOver = () => {
     gameState = 'gameover';
+    document.body.classList.remove('state-title', 'state-playing');
+    document.body.classList.add('state-gameover');
     const dInt = Math.floor(distance);
     if (dInt > bestDistance) {
       bestDistance = dInt;
@@ -521,9 +586,36 @@ async function bootPaintedValleyWitchGame() {
     camera.lookAt(camLookAt);
   };
 
-  // ---- Main Render & Endless Straight-Flight Loop ----
+  // 缓存 HUD 节点与上一次渲染数值，仅在数值变化时触发 DOM 更新以消除每帧重排开销
+  const hudEls = {
+    distance: $('hud-distance'),
+    score: $('hud-score'),
+    magicFill: $('magic-fill'),
+    shields: [$('shield-0'), $('shield-1'), $('shield-2')],
+    speedLines: $('speed-lines'),
+    windArrow: $('wind-arrow'),
+    speed: $('hud-speed'),
+    alt: $('hud-alt'),
+  };
+  const hudCache = {
+    dist: -1, score: -1, magic: -1, boostReady: null, shields: -1, speedLines: '', windDeg: -999, speed: -1, alt: -1,
+  };
+
+  // 手机锁屏或切到后台时自动挂起音频与暂停渲染循环，省电且不串音
+  let appBackgroundPaused = false;
   let lastNow = performance.now();
+  document.addEventListener('visibilitychange', () => {
+    appBackgroundPaused = document.hidden;
+    audio.setBackgroundPaused(appBackgroundPaused);
+    if (!appBackgroundPaused) {
+      lastNow = performance.now();
+      endSteerPointer();
+    }
+  });
+
+  // ---- Main Render & Endless Straight-Flight Loop ----
   renderer.setAnimationLoop((now) => {
+    if (appBackgroundPaused) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
     lastNow = now;
     elapsed += dt;
@@ -654,14 +746,25 @@ async function bootPaintedValleyWitchGame() {
 
       updateChaseCamera(dt, rwStep.routeFrame);
 
-      $('hud-distance').textContent = `${Math.floor(distance).toLocaleString()}`;
-      $('hud-score').textContent = `${score.toLocaleString()}`;
-      $('magic-fill').style.width = `${Math.round(witch.magic)}%`;
-      for (let i = 0; i < 3; i++) $('shield-' + i)?.classList.toggle('lost', i >= witch.shields);
-      $('speed-lines').style.opacity = (witch.boostTimer > 0 || witch.overloadTimer > 0) ? '0.75' : '0';
-      $('wind-arrow').style.transform = `rotate(${THREE.MathUtils.clamp(rwStep.crosswind * 4.5, -75, 75)}deg)`;
-      $('hud-speed').textContent = `${Math.round(witch.currentSpeed * 3.1)}`;
-      $('hud-alt').textContent = `高度 ${(witch.localY * 2.2).toFixed(0)} 米`;
+      const dInt = Math.floor(distance);
+      if (dInt !== hudCache.dist) { hudCache.dist = dInt; hudEls.distance.textContent = dInt.toLocaleString(); }
+      if (score !== hudCache.score) { hudCache.score = score; hudEls.score.textContent = score.toLocaleString(); }
+      const mPct = Math.round(witch.magic);
+      if (mPct !== hudCache.magic) { hudCache.magic = mPct; hudEls.magicFill.style.width = `${mPct}%`; }
+      const boostReady = witch.magic >= 30 && witch.boostTimer <= 0.1;
+      if (boostReady !== hudCache.boostReady) { hudCache.boostReady = boostReady; mobileBoostBtn?.classList.toggle('ready', boostReady); }
+      if (witch.shields !== hudCache.shields) {
+        hudCache.shields = witch.shields;
+        for (let i = 0; i < 3; i++) hudEls.shields[i]?.classList.toggle('lost', i >= witch.shields);
+      }
+      const spVis = (witch.boostTimer > 0 || witch.overloadTimer > 0) ? '0.75' : '0';
+      if (spVis !== hudCache.speedLines) { hudCache.speedLines = spVis; hudEls.speedLines.style.opacity = spVis; }
+      const windDeg = Math.round(THREE.MathUtils.clamp(rwStep.crosswind * 4.5, -75, 75));
+      if (windDeg !== hudCache.windDeg) { hudCache.windDeg = windDeg; hudEls.windArrow.style.transform = `rotate(${windDeg}deg)`; }
+      const spdInt = Math.round(witch.currentSpeed * 3.1);
+      if (spdInt !== hudCache.speed) { hudCache.speed = spdInt; hudEls.speed.textContent = String(spdInt); }
+      const altInt = Math.round(witch.localY * 2.2);
+      if (altInt !== hudCache.alt) { hudCache.alt = altInt; hudEls.alt.textContent = `高度 ${altInt} 米`; }
 
       audio.update(dt, witch.currentSpeed * 1.4, Math.abs(witch.roll), curWeather, curTime === 'dusk' ? 'morning' : curTime);
     } else {

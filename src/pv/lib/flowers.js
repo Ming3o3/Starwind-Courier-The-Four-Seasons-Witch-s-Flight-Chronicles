@@ -40,10 +40,9 @@ void main() {
   }
   vec2 suv = stateUv(xz);
   vec4 st = texture(tState, suv);
-  vec4 fr = texture(tFire, suv);
   vec2 bend = (st.rg * 255.0 - 128.0) / 127.0;
   float flat_ = min(length(bend), 1.0);
-  float charred = smoothstep(0.1, 0.6, fr.g);
+  float charred = 0.0;
 
   // one kind to a drift, with a few strays
   float kindN = texture(tWhite, xz / (7.0 * 256.0)).r;
@@ -65,12 +64,11 @@ void main() {
   float U = uWind.z;
   float nod = sin(r.w * 40.0 + uTime * (2.4 + 2.0 * r.z)) * (0.03 + 0.012 * U);
   L += uWind.xy * (U * mix(0.02, 0.07, gust) + nod);
-  for (int i = 0; i < 6; i++) {
-    vec4 p = uPushers[i];
-    if (p.w <= 0.0) continue;
-    vec2 d = xz - p.xz;
+  vec4 p0 = uPushers[0];
+  if (p0.w > 0.0) {
+    vec2 d = xz - p0.xz;
     float dd = length(d);
-    L += d / max(dd, 1e-3) * (1.0 - smoothstep(p.w * 0.7, p.w * 1.9, dd)) * (1.0 - smoothstep(gy + h * 0.5, gy + h + 0.12, p.y - p.w)) * 0.95;
+    L += d / max(dd, 1e-3) * (1.0 - smoothstep(p0.w * 0.7, p0.w * 1.9, dd)) * (1.0 - smoothstep(gy + h * 0.5, gy + h + 0.12, p0.y - p0.w)) * 0.95;
   }
   L = L * (1.0 - 0.8 * flat_) + bend * 1.42;
   float lean = length(L);
@@ -191,9 +189,9 @@ function flowerGeometry(subs = 2) {
   return geometry;
 }
 
-export function createFlowers(shared, { height = 0.52, seed = 1 } = {}, heightAt) {
+export function createFlowers(shared, { height = 0.52, seed = 1, mobile = false } = {}, heightAt) {
   const group = new THREE.Group();
-  const geometry = flowerGeometry();
+  const geometry = flowerGeometry(mobile ? 1 : 2);
   const uniforms = {
     ...shared,
     uCell: { value: RING.cell },
@@ -203,11 +201,17 @@ export function createFlowers(shared, { height = 0.52, seed = 1 } = {}, heightAt
   };
   const material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, uniforms, side: THREE.DoubleSide });
   const tiles = [];
+  const maxR = RING.fade[1] + 0.5;
   for (let j = 0; j < RING.tiles; j++) {
     for (let i = 0; i < RING.tiles; i++) {
+      const ti = i - RING.tiles / 2;
+      const tj = j - RING.tiles / 2;
+      const dx = ti > 0 ? (ti - 1) * RING.tile : (ti < 0 ? (-ti - 1) * RING.tile : 0);
+      const dz = tj > 0 ? (tj - 1) * RING.tile : (tj < 0 ? (-tj - 1) * RING.tile : 0);
+      if (Math.hypot(dx, dz) > maxR) continue;
       const mesh = new THREE.Mesh(geometry, material);
       mesh.matrixAutoUpdate = false;
-      tiles.push({ mesh, i: i - RING.tiles / 2, j: j - RING.tiles / 2 });
+      tiles.push({ mesh, i: ti, j: tj });
       group.add(mesh);
     }
   }

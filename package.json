@@ -6,9 +6,18 @@
   "type": "module",
   "scripts": {
     "start": "node -e \"import('node:http').then(({default:h})=>import('node:fs').then(({default:f})=>import('node:path').then(({default:p})=>{const m={'.html':'text/html;charset=utf-8','.js':'text/javascript;charset=utf-8','.css':'text/css;charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};h.createServer((q,s)=>{const u=decodeURIComponent((q.url||'/').split('?')[0]);const fp=p.resolve('.', '.'+(u==='/'?'/index.html':u));if(!fp.startsWith(p.resolve('.'))){s.writeHead(403);return s.end();}f.readFile(fp,(e,d)=>{if(e){s.writeHead(404);return s.end('Not Found');}s.writeHead(200,{'Content-Type':m[p.extname(fp)]||'application/octet-stream'});s.end(d);});}).listen(8765,'127.0.0.1',()=>console.log('✦ 星风信使已启动: http://localhost:8765'));})))\"",
-    "dev": "npm start"
+    "dev": "npm start",
+    "build:web": "node scripts/build-web.mjs",
+    "cap:sync": "npm run build:web && npx cap copy android",
+    "build:apk": "node scripts/build-apk.mjs"
   },
   "dependencies": {
     "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
+    "esbuild": "^0.28.2"
   }
 }

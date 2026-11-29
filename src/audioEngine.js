@@ -45,6 +45,15 @@ export class GhibliAudioEngine {
     return this.muted;
   }
 
+  setBackgroundPaused(paused) {
+    if (!this.ctx) return;
+    if (paused && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    } else if (!paused && this.ctx.state === 'suspended' && !this.muted) {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
   _createPinkNoiseBuffer() {
     const bufferSize = this.ctx.sampleRate * 3;
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);

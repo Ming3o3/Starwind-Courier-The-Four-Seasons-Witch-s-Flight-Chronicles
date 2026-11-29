@@ -76,6 +76,7 @@ export function createField({
   regrow = 0,
   flowers = true,
   clippings: enableClippings = true,
+  mobile = false,
   baked = null,
 } = {}) {
   const extentMin = [centre[0] - extent / 2, centre[1] - extent / 2];
@@ -170,14 +171,14 @@ export function createField({
   };
 
   const group = new THREE.Group();
-  const ground = createGround(shared, textures, { height, extentMin, texel });
-  const blades = createBlades(shared, { height, density, seed }, groundAt);
+  const ground = createGround(shared, textures, { height, extentMin, texel, mobile });
+  const blades = createBlades(shared, { height, density, seed, mobile }, groundAt);
   blades.init();
   group.add(ground.mesh, blades.group);
   const random = mulberry(seed * 31 + 9);
   const clippings = enableClippings ? createClippings(shared, state, groundAt, random) : null;
   if (clippings) group.add(clippings.mesh);
-  const flowerBed = flowers ? createFlowers(shared, { height, seed }, groundAt) : null;
+  const flowerBed = flowers ? createFlowers(shared, { height, seed, mobile }, groundAt) : null;
   if (flowerBed) group.add(flowerBed.group);
 
   const wind = { angle: 0, speed: 3, gust: 1 };

@@ -73,15 +73,6 @@ void main() {
   float shade = mix(1.0, 0.3, standing);
   vec3 c = albedo * (uSunColor * cloud * max(dot(N, uSunDir), 0.0) * shade + mix(uBounceColor, uSkyColor, N.y * 0.5 + 0.5) * mix(1.0, 0.4, standing));
   c += albedo * uFireColor * glow;
-  // embers left in the ash, and the ground lit from just above while it burns
-  // a few points of it still glow, each round, each breathing in its own time
-  vec2 sp = vWorld.xz * 38.0;
-  vec2 sc = floor(sp);
-  float sr = hash12(sc);
-  vec2 off = sp - sc - 0.5 - (vec2(hash12(sc + 3.0), hash12(sc + 5.0)) - 0.5) * 0.5;
-  float spark = step(0.955, sr) * exp(-dot(off, off) * 22.0) * (0.35 + 0.65 * sin(uTime * (1.0 + 2.5 * hash12(sc + 7.0)) + sr * 60.0)) * detail;
-  c += vec3(2.2, 0.42, 0.03) * fr.b * (max(spark, 0.0) * 2.4 + 0.025);
-  c += fireRamp(0.55) * fr.r * 0.5;
 
   // beyond the last blades the ground is the grass
   float farK = max(m.g, 0.88 * smoothstep(50.0, 200.0, dist)) * (1.0 - charred);
@@ -194,7 +185,7 @@ function warpedGrid(inner = 84, outer = 92, growth = 1.068) {
   return geometry;
 }
 
-export function createGround(shared, textures, { height = 0.52, extentMin, texel }) {
+export function createGround(shared, textures, { height = 0.52, extentMin, texel, mobile = false }) {
   const uniforms = {
     ...shared,
     uGroundOrigin: { value: new THREE.Vector2() },
@@ -205,7 +196,8 @@ export function createGround(shared, textures, { height = 0.52, extentMin, texel
     uHeight: { value: height },
   };
   const material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, uniforms });
-  const mesh = new THREE.Mesh(warpedGrid(), material);
+  const grid = mobile ? warpedGrid(52, 64, 1.102) : warpedGrid();
+  const mesh = new THREE.Mesh(grid, material);
   mesh.frustumCulled = false;
   return {
     mesh,

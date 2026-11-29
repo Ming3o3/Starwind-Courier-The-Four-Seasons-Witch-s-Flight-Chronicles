@@ -15,6 +15,13 @@ export const RINGS = [
   { name: 'far', cell: 0.625, tile: 40, tiles: 8, rows: 3, sub: 3, fade: [34, 48, 96, 120], width: 10, tops: 0.4 },
 ];
 
+export const MOBILE_RINGS = [
+  { name: 'near', cell: 0.06, tile: 3, tiles: 6, rows: 4, sub: 1, fade: [-2, -1, 2.8, 6], width: 1.15, tops: 0 },
+  { name: 'mid', cell: 0.10, tile: 7.2, tiles: 8, rows: 3, sub: 1, fade: [2.8, 6, 13, 21.6], width: 2.2, tops: 0.05 },
+  { name: 'wide', cell: 0.22, tile: 16, tiles: 8, rows: 3, sub: 1, fade: [13, 21.6, 34, 48], width: 4.8, tops: 0.22 },
+  { name: 'far', cell: 0.66, tile: 40, tiles: 8, rows: 3, sub: 2, fade: [34, 48, 90, 112], width: 10.5, tops: 0.4 },
+];
+
 const vertex = /* glsl */ `
 ${COMMON}
 in vec2 aCell;
@@ -69,15 +76,13 @@ void main() {
 
   vec2 suv = stateUv(xz);
   vec4 st = texture(tState, suv);
-  vec4 fr = texture(tFire, suv);
   vec2 bend = (st.rg * 255.0 - 128.0) / 127.0;
-  float flat_ = min(length(bend), 1.0);
   float cutH = st.b + (q.y - 0.5) * 0.024;
   // stubble is too short and stiff to tread flat: trodden, mown ground was showing as pale combed stripes
   bend *= smoothstep(0.08, 0.26, st.b);
-  flat_ = min(length(bend), 1.0);
-  float charred = smoothstep(0.12, 0.7, fr.g + (q.x - 0.5) * 0.3);
-  float heat = fr.r;
+  float flat_ = min(length(bend), 1.0);
+  float charred = 0.0;
+  float heat = 0.0;
 
   // neighbours share a look: a clump is one texel of white noise, its edge broken up blade by blade
   vec4 cl = texture(tWhite, (xz + (r.zw - 0.5) * 0.34) / (0.44 * 256.0));
@@ -102,12 +107,11 @@ void main() {
   float flutter = sin(r.w * 40.0 + uTime * (5.0 + 4.0 * r.z)) * (0.028 + 0.013 * U);
   L += uWind.xy * (U * mix(0.028, 0.105, gust) + flutter * 0.6) + vec2(-uWind.y, uWind.x) * flutter * 0.5;
   L += vec2(sin(uTime * 0.7 + r.x * 30.0), cos(uTime * 0.6 + r.y * 30.0)) * 0.03;
-  for (int i = 0; i < 6; i++) {
-    vec4 p = uPushers[i];
-    if (p.w <= 0.0) continue;
-    vec2 d = xz - p.xz;
+  vec4 p0 = uPushers[0];
+  if (p0.w > 0.0) {
+    vec2 d = xz - p0.xz;
     float dd = length(d);
-    float k = (1.0 - smoothstep(p.w * 0.7, p.w * 1.9, dd)) * (1.0 - smoothstep(gy + h * 0.5, gy + h + 0.12, p.y - p.w));
+    float k = (1.0 - smoothstep(p0.w * 0.7, p0.w * 1.9, dd)) * (1.0 - smoothstep(gy + h * 0.5, gy + h + 0.12, p0.y - p0.w));
     L += d / max(dd, 1e-3) * k * 0.95;
   }
   L = L * (1.0 - 0.8 * flat_) + bend * 1.42;
@@ -258,10 +262,11 @@ function ringGeometry(ring, random) {
  * @param o.density 0 to 1, the share of blades drawn
  * @param heightAt the CPU's ground, for placing each tile so it's culled properly
  */
-export function createBlades(shared, { height = 0.52, density = 1, seed = 1 } = {}, heightAt) {
+export function createBlades(shared, { height = 0.52, density = 1, seed = 1, mobile = false } = {}, heightAt) {
   const group = new THREE.Group();
   const random = mulberry(seed * 977 + 3);
-  const rings = RINGS.map((ring, index) => {
+  const ringDefs = mobile ? MOBILE_RINGS : RINGS;
+  const rings = ringDefs.map((ring, index) => {
     const { geometry, count } = ringGeometry(ring, random);
     const uniforms = {
       ...shared,
@@ -275,11 +280,19 @@ export function createBlades(shared, { height = 0.52, density = 1, seed = 1 } = 
     };
     const material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, uniforms, side: THREE.DoubleSide });
     const tiles = [];
+    // Pre-cull outer square-grid tiles whose nearest point to the camera's cell can NEVER enter fade[3]!
+    const maxR = ring.fade[3] + 0.5;
     for (let j = 0; j < ring.tiles; j++) {
       for (let i = 0; i < ring.tiles; i++) {
+        const ti = i - ring.tiles / 2;
+        const tj = j - ring.tiles / 2;
+        // Camera is inside [0, tile] x [0, tile] relative to (sx, sz); tile spans [ti*tile, (ti+1)*tile]
+        const dx = ti > 0 ? (ti - 1) * ring.tile : (ti < 0 ? (-ti - 1) * ring.tile : 0);
+        const dz = tj > 0 ? (tj - 1) * ring.tile : (tj < 0 ? (-tj - 1) * ring.tile : 0);
+        if (Math.hypot(dx, dz) > maxR) continue;
         const mesh = new THREE.Mesh(geometry, material);
         mesh.matrixAutoUpdate = false;
-        tiles.push({ mesh, i: i - ring.tiles / 2, j: j - ring.tiles / 2 });
+        tiles.push({ mesh, i: ti, j: tj });
         group.add(mesh);
       }
     }
