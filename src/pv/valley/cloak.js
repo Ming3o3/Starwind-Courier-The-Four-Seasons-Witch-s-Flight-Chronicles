@@ -22,14 +22,14 @@ export class Cloak {
     this.hatInverse = new THREE.Matrix4();
     this.started = false;
     this.time = 0;
-    this.left = 0;
+    this.lastSubDt = STEP;
 
     // the cloth as it was cut: a cone flaring out from the collar. Thread lengths come from this.
     const rest = new Float32Array(n * 3);
     for (let j = 0; j < ROWS; j++) {
       for (let i = 0; i < COLS; i++) {
         const a = this.angle(i), flare = 1 + 0.06 * j;
-        rest.set([Math.sin(a) * 0.225 * flare, -j * DROP * 0.93, -Math.cos(a) * 0.16 * flare], (i + j * COLS) * 3);
+        rest.set([Math.sin(a) * 0.23 * flare, -j * DROP * 0.93, -Math.cos(a) * 0.18 * flare], (i + j * COLS) * 3);
       }
     }
     const links = [];
@@ -49,11 +49,11 @@ export class Cloak {
     }
     this.links = new Float32Array(links);
 
-    // the body the cloth lies on: [bone, bone, radius]
+    // the body the cloth lies on: [bone, bone, radius] — generously encloses the witch dress & shoulder blades
     this.sticks = [
-      ['pelvis', 'spine_03', 0.165], ['spine_03', 'neck_01', 0.15], ['upperarm_l', 'upperarm_r', 0.115],
-      ['upperarm_l', 'lowerarm_l', 0.075], ['lowerarm_l', 'hand_l', 0.06], ['upperarm_r', 'lowerarm_r', 0.075], ['lowerarm_r', 'hand_r', 0.06],
-      ['thigh_l', 'calf_l', 0.105], ['calf_l', 'foot_l', 0.075], ['thigh_r', 'calf_r', 0.105], ['calf_r', 'foot_r', 0.075], ['pelvis', 'pelvis', 0.19],
+      ['pelvis', 'spine_03', 0.195], ['spine_03', 'neck_01', 0.175], ['upperarm_l', 'upperarm_r', 0.135],
+      ['upperarm_l', 'lowerarm_l', 0.08], ['lowerarm_l', 'hand_l', 0.06], ['upperarm_r', 'lowerarm_r', 0.08], ['lowerarm_r', 'hand_r', 0.06],
+      ['thigh_l', 'calf_l', 0.105], ['calf_l', 'foot_l', 0.075], ['thigh_r', 'calf_r', 0.105], ['calf_r', 'foot_r', 0.075], ['pelvis', 'pelvis', 0.235],
     ];
     this.ends = new Float32Array(this.sticks.length * 6);
     this.endsBefore = new Float32Array(this.sticks.length * 6);
@@ -81,11 +81,11 @@ export class Cloak {
     C.addScaledVector(Y, 0.075).addScaledVector(Z, -0.01);
     for (let i = 0; i < COLS; i++) {
       const t = this.angle(i);
-      // the collar sits on the shoulders and dips a little at the front
+      // the collar sits on the shoulders and dips a little at the front, with generous clearance behind the upper back
       const dip = -0.05 * Math.max(0, Math.abs(t) - 1.5);
-      this.pins[i * 3] = C.x + X.x * Math.sin(t) * (half + 0.04) - Z.x * Math.cos(t) * 0.15 + Y.x * dip;
-      this.pins[i * 3 + 1] = C.y + X.y * Math.sin(t) * (half + 0.04) - Z.y * Math.cos(t) * 0.15 + Y.y * dip;
-      this.pins[i * 3 + 2] = C.z + X.z * Math.sin(t) * (half + 0.04) - Z.z * Math.cos(t) * 0.15 + Y.z * dip;
+      this.pins[i * 3] = C.x + X.x * Math.sin(t) * (half + 0.045) - Z.x * Math.cos(t) * 0.175 + Y.x * dip;
+      this.pins[i * 3 + 1] = C.y + X.y * Math.sin(t) * (half + 0.045) - Z.y * Math.cos(t) * 0.175 + Y.y * dip;
+      this.pins[i * 3 + 2] = C.z + X.z * Math.sin(t) * (half + 0.045) - Z.z * Math.cos(t) * 0.175 + Y.z * dip;
     }
     this.sticks.forEach(([p, q], k) => {
       B[p].getWorldPosition(a); B[q].getWorldPosition(b);
@@ -116,30 +116,31 @@ export class Cloak {
     this.readBody();
     // a jump of more than 18 metres is a teleport: hang the cloth afresh (raised for broom flight speeds!)
     if (Math.hypot(this.pins[0] - this.pinsBefore[0], this.pins[1] - this.pinsBefore[1], this.pins[2] - this.pinsBefore[2]) > 18) { this.started = false; return this.start(); }
-    this.left += Math.min(dt, 0.05);
-    const steps = Math.min(6, Math.floor(this.left / STEP));
-    if (steps <= 0) return;
-    this.left -= steps * STEP;
+    const clamped = Math.min(Math.max(dt, 1 / 240), 0.05);
+    const steps = Math.max(1, Math.min(6, Math.ceil(clamped / STEP)));
+    const subDt = clamped / steps;
     const { p, prev, normals, links, pins, pinsBefore, ends, endsBefore } = this;
     const wind = this.c;
     for (let s = 0; s < steps; s++) {
       const u = (s + 1) / steps;
-      this.time += STEP;
+      const velScale = this.lastSubDt > 0 ? Math.min(1.5, Math.max(0.5, subDt / this.lastSubDt)) : 1.0;
+      this.lastSubDt = subDt;
+      this.time += subDt;
       this.computeNormals();
       for (let j = 1; j < ROWS; j++) {
         for (let i = 0; i < COLS; i++) {
           const k = (i + j * COLS) * 3;
-          let vx = (p[k] - prev[k]) * 0.992, vy = (p[k + 1] - prev[k + 1]) * 0.992, vz = (p[k + 2] - prev[k + 2]) * 0.992;
+          let vx = (p[k] - prev[k]) * 0.992 * velScale, vy = (p[k + 1] - prev[k + 1]) * 0.992 * velScale, vz = (p[k + 2] - prev[k + 2]) * 0.992 * velScale;
           air(p[k], p[k + 1], p[k + 2], wind);
           // the air it meets: the wind less its own speed, felt across the face of the cloth
-          const rx = wind.x - vx / STEP, ry = wind.y - vy / STEP, rz = wind.z - vz / STEP;
+          const rx = wind.x - vx / subDt, ry = wind.y - vy / subDt, rz = wind.z - vz / subDt;
           const nx = normals[k], ny = normals[k + 1], nz = normals[k + 2];
           const speed = Math.hypot(rx, ry, rz);
           // the air drags the cloth along with it, and sends ripples down it that grow toward the hem
           const flutter = Math.sin(this.time * 11 - j * 0.85 + i * 0.7) * 0.45 * speed * (j / ROWS);
           const ax = nx * flutter + rx * 1.45, ay = -9.8 + ny * flutter + ry * 0.5, az = nz * flutter + rz * 1.45;
           prev[k] = p[k]; prev[k + 1] = p[k + 1]; prev[k + 2] = p[k + 2];
-          p[k] += vx + ax * STEP * STEP; p[k + 1] += vy + ay * STEP * STEP; p[k + 2] += vz + az * STEP * STEP;
+          p[k] += vx + ax * subDt * subDt; p[k + 1] += vy + ay * subDt * subDt; p[k + 2] += vz + az * subDt * subDt;
         }
       }
       for (let i = 0; i < COLS * 3; i++) p[i] = pinsBefore[i] + (pins[i] - pinsBefore[i]) * u;

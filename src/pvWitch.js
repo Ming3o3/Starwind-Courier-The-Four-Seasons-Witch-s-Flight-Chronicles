@@ -230,9 +230,9 @@ export class PaintedWitchController {
     this.witchGroup.position.set(0, 0.04, -0.08);
     this.rig.add(this.witchGroup);
 
-    // Torso & Navy Witch Dress
-    const skirtGeo = new THREE.CylinderGeometry(0.13, 0.31, 0.72, 16);
-    skirtGeo.translate(0, 0.42, 0.04);
+    // Torso & Navy Witch Dress (aligned to spine bones so upper back never pokes backward through the Verlet cloak)
+    const skirtGeo = new THREE.CylinderGeometry(0.115, 0.29, 0.70, 16);
+    skirtGeo.translate(0, 0.41, -0.01);
     this.witchGroup.add(new THREE.Mesh(skirtGeo, this._paintMat('DRESS')));
 
     // Messenger Satchel
